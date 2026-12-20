@@ -806,7 +806,7 @@ void Report() {
         later += "\n  - " + l.name + " (needs " + l.text + ")";
         key += "|" + l.name + "@" + l.text;
     }
-    // TODO: name our releases page in this notice once its URL is decided
+    // releases: https://github.com/Fabinext/DirtTownCommunityLoader/releases (the notice keeps a neutral text)
     if (!later.empty())
         Notice(key, "These mods need a newer loader than this Dirt Town Community Loader (" + g_mineText + "), so they are not loaded:\n" + later +
                "\n\nInstall the newest Dirt Town Community Loader: its version.dll goes next to dirttown.exe.");

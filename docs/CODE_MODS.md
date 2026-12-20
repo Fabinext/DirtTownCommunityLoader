@@ -410,6 +410,6 @@ way.
 - [ ] Keys and options are `[[setting]]` rows; no `.ini` in your zip.
 - [ ] Callbacks are short, never block, and guard their reads of game memory.
 - [ ] No patching of the game's code from your DLL; if you need a moment that has no event, ask for one (open an
-      issue on the Dirt Town Community Loader's repository: TODO `<our releases page>`).
+      issue on the Dirt Town Community Loader's repository: https://github.com/Fabinext/DirtTownCommunityLoader/issues).
 - [ ] Built 64-bit with `/MT`; with Dear ImGui, exactly 1.92.9 docking with `sdk/imconfig_game.h`.
 - [ ] No `version.dll` in your zip.

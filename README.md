@@ -2,7 +2,7 @@
 
 A community-maintained mod loader for Dirt Town, based on the [Dirt Town Mod Loader](#credits) by veilednet (MIT License). It is not made or endorsed by veilednet. It stays a drop-in replacement: the same `version.dll`, `mods/` folder, `mod_configs/mod_loader.ini`, SDK API v5 and `loader = "x.y"` manifest field, so mods made for the Dirt Town Mod Loader keep working.
 
-Updates: TODO `<our releases page>` (not decided yet).
+Updates: https://github.com/Fabinext/DirtTownCommunityLoader/releases
 
 **4.0.7** for Windows x64 supports public `8bc760ee0dcf` (Steam 27535554), staging3 `6b14b4017d86` (Steam 27489676), public `25c710534b58` (Steam 27366926) and staging2 `3c3449b46d64` (Steam 27345207). The loader handles file replacements, text edits, packaged sites and native plugins. Check [game builds](docs/GAME_VERSIONS.md) for older versions and plugin compatibility.
 
