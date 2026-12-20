@@ -1,4 +1,4 @@
-# Hello: the smallest useful code mod for the Dirt Town Mod Loader.
+# Hello: the smallest useful code mod for the Dirt Town Community Loader (or the Dirt Town Mod Loader).
 # Installed as mods\hello\ with hello.dll next to this file.
 name = "Hello"
 version = "1.0"

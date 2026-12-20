@@ -4,7 +4,7 @@ Use the build ID visible in the menu or the first lines of `mods/modloader.log`.
 
 | Recognized build IDs | Machine format |
 | --- | --- |
-| `6b14b4017d86`, `a6b08be93651`, `2d4db417ddf2`, `25c710534b58`, `3c3449b46d64`, `4b79ec0bbdee`, `5c25db8fe242`, `48a77946f76f` | 2 |
+| `8bc760ee0dcf`, `6b14b4017d86`, `a6b08be93651`, `2d4db417ddf2`, `25c710534b58`, `3c3449b46d64`, `4b79ec0bbdee`, `5c25db8fe242`, `48a77946f76f` | 2 |
 | `6567e33bb70c`, `d688fe6ae923` | 1 |
 
 4.0.1 adds Dirt Town 0.2.0 public `25c710534b58` (Steam 27366926). It retains `3c3449b46d64` (Steam 27345207), which shipped on staging2 and then public. All seven Windows executables passed isolated startup checks. These checks do not exercise gameplay or multiplayer. Machine fields can differ even within a format.

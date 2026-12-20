@@ -230,7 +230,7 @@ void Window(std::uintptr_t site) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10 * k, 8 * k));
     ImGui::SetNextWindowBgAlpha(0.92f);
     bool open = true;
-    bool shown = ImGui::Begin("Mod Loader inspector", &open, ImGuiWindowFlags_NoCollapse);
+    bool shown = ImGui::Begin("Community Loader inspector", &open, ImGuiWindowFlags_NoCollapse);
     ImGui::PopStyleVar();
     if (!shown) { ImGui::End(); if (!open) g_open = false; return; }
     ImGui::SetWindowFontScale(k);

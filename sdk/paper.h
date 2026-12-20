@@ -1,4 +1,4 @@
-// The Dirt Town Mod Loader's paper look (the spawner sheet, the HUD's slips) for a code mod's own windows, drawn
+// The Dirt Town Community Loader's (Dirt Town Mod Loader's) paper look (the spawner sheet, the HUD's slips) for a code mod's own windows, drawn
 // with the game's Dear ImGui in the ML_FRAME event. Header only; build the mod with the same Dear ImGui (1.92.9
 // docking) and sdk/imconfig_game.h as IMGUI_USER_CONFIG (dev/mods/build_mod.bat <mod> imgui does both).
 //

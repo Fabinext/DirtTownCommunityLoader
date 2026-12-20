@@ -78,7 +78,7 @@ static void BranchNotice(uint64_t size, const std::vector<std::string>& plugins)
     std::string list, id = mods::GameId(), num = mods::GameNumber();
     for (size_t i = 0; i < mods.size(); i++) list += (i ? ", " : "") + mods[i];
     std::string game = (num.empty() ? std::string() : num + " ") + (id.empty() ? std::string("unknown build") : id);
-    std::string t = "Dirt Town updated (now " + game + "). This mod loader (" + ModLoaderVersion() +
+    std::string t = "Dirt Town updated (now " + game + "). The Dirt Town Community Loader (" + ModLoaderVersion() +
         ") does not know this game build yet, so until a loader update these mods are off:\n\n" + list +
         "\n\nOfficial machines and compatible file mods can still load. Runtime tools are off.";
     mods::Notice("build:" + std::to_string(size) + ":" + id + "|" + list, t);

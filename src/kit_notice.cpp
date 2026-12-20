@@ -1,6 +1,6 @@
-// The loader on screen: a slip of the game's paper at the top when the game starts ("Mod Loader 1.9.0 loaded - 12
-// mods"), and a line at the foot of the main menu, left of the game's own "Dirt Town by ..." line, in its face, size
-// and colour ("Mod Loader active - v1.9.0 - 12 mods").
+// The loader on screen: a slip of the game's paper at the top when the game starts ("Dirt Town Community Loader
+// 4.0.7 loaded - 12 mods"), and a line at the foot of the main menu, left of the game's own "Dirt Town by ..." line, in its face, size
+// and colour ("Community Loader active - v4.0.7 - 12 mods").
 //
 // Both are drawn from the foot line's ImDrawList::AddText call (0x128FECC), so they show on the main menu only, in
 // the game's ImGui frame (the context and allocator kit_spawner.cpp attached). Other mods' notes go below the slip:
@@ -83,8 +83,8 @@ bool kit::notice::Init(std::uint8_t* ib, LogFn log) {
     g_loadedAt = GetTickCount64();
     int n = mods::Count();
     const char* v = mods::LoaderVersion();
-    snprintf(g_top, sizeof g_top, "Mod Loader %s loaded \xC2\xB7 %d mod%s", v, n, n == 1 ? "" : "s");
-    snprintf(g_foot, sizeof g_foot, "Mod Loader active \xC2\xB7 v%s \xC2\xB7 %d mod%s installed", v, n, n == 1 ? "" : "s");
+    snprintf(g_top, sizeof g_top, "Dirt Town Community Loader %s loaded \xC2\xB7 %d mod%s", v, n, n == 1 ? "" : "s");
+    snprintf(g_foot, sizeof g_foot, "Community Loader active \xC2\xB7 v%s \xC2\xB7 %d mod%s installed", v, n, n == 1 ? "" : "s");
     Log("kit: on screen: \"%s\" at the top when the main menu shows, \"%s\" at its foot", g_top, g_foot);
     return true;
 }

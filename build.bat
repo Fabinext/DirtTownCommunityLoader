@@ -1,5 +1,5 @@
 @echo off
-rem Builds build\v4\version.dll (the Dirt Town Mod Loader) with MSVC.
+rem Builds build\v4\version.dll (the Dirt Town Community Loader) with MSVC.
 setlocal
 call "%~dp0tools\vsenv.bat" || exit /b 1
 cd /d "%~dp0"

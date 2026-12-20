@@ -1,6 +1,10 @@
-# Dirt Town Mod Loader
+# Dirt Town Community Loader
 
-**4.0.6** for Windows x64 supports staging3 `6b14b4017d86` (Steam 27489676), public `25c710534b58` (Steam 27366926) and staging2 `3c3449b46d64` (Steam 27345207). The loader handles file replacements, text edits, packaged sites and native plugins. Check [game builds](docs/GAME_VERSIONS.md) for older versions and plugin compatibility.
+A community-maintained mod loader for Dirt Town, based on the [Dirt Town Mod Loader](#credits) by veilednet (MIT License). It is not made or endorsed by veilednet. It stays a drop-in replacement: the same `version.dll`, `mods/` folder, `mod_configs/mod_loader.ini`, SDK API v5 and `loader = "x.y"` manifest field, so mods made for the Dirt Town Mod Loader keep working.
+
+Updates: TODO `<our releases page>` (not decided yet).
+
+**4.0.7** for Windows x64 supports public `8bc760ee0dcf` (Steam 27535554), staging3 `6b14b4017d86` (Steam 27489676), public `25c710534b58` (Steam 27366926) and staging2 `3c3449b46d64` (Steam 27345207). The loader handles file replacements, text edits, packaged sites and native plugins. Check [game builds](docs/GAME_VERSIONS.md) for older versions and plugin compatibility.
 
 **Making a machine?** Start with Dirt Town's [own mod format](docs/OFFICIAL_MODS.md). The game loads the machine, runs its standard Luau scripts and lists it at the station. Use the game's MODS page, Reload and Workshop for native content. None of those features requires this DLL.
 
@@ -35,5 +39,9 @@ python -B tools\package.py
 ```
 
 The build stays under `build/v4/`. Packaging writes separate player and SDK ZIPs to `build/v4/release/`. See [runtime and test notes](docs/HOW_IT_WORKS.md) for additional local checks.
+
+## Credits
+
+The Dirt Town Community Loader is based on the Dirt Town Mod Loader by veilednet (keemm4), released under the MIT License. Its full history is kept in this repository. Copyright (c) 2026 veilednet; changes since 4.0.6 copyright (c) 2026 Fabinext, also MIT. Dear ImGui is by Omar Cornut (MIT License).
 
 [License](LICENSE)

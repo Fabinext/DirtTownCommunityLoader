@@ -7,7 +7,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/v4"
-RELEASE = "4.0.6-community.1"
+RELEASE = "4.0.7"
 IMGUI = "third_party/imgui-1.92.9-docking"
 
 
@@ -21,8 +21,8 @@ def bundles():
     readme = (ROOT / "INSTALL.txt").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
     player = {
         "version.dll": dll,
-        "Dirt Town Mod Loader - README.txt": readme,
-        "licenses/Dirt Town Mod Loader.txt": (ROOT / "LICENSE").read_bytes(),
+        "Dirt Town Community Loader - README.txt": readme,
+        "licenses/Dirt Town Community Loader.txt": (ROOT / "LICENSE").read_bytes(),
         "licenses/Dear ImGui.txt": (ROOT / IMGUI / "LICENSE.txt").read_bytes(),
     }
     sources = [
@@ -36,8 +36,8 @@ def bundles():
     ]
     sources.extend("docs/" + p.name for p in (ROOT / "docs").glob("*.md"))
     sdk = {path: (ROOT / path).read_bytes() for path in sources}
-    return {f"DirtTownModLoader_{RELEASE}.zip": player,
-            f"DirtTownModLoader_SDK_{RELEASE}.zip": sdk}
+    return {f"DirtTownCommunityLoader_{RELEASE}.zip": player,
+            f"DirtTownCommunityLoader_SDK_{RELEASE}.zip": sdk}
 
 
 def package(out, check=None):

@@ -310,7 +310,7 @@ DWORD WINAPI ShowNotices(LPVOID) {
             if (g_queue.empty()) { g_showing = false; return 0; }
             t = g_queue.front(); g_queue.erase(g_queue.begin());
         }
-        MessageBoxW(nullptr, Wide(t).c_str(), L"Dirt Town Mod Loader", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+        MessageBoxW(nullptr, Wide(t).c_str(), L"Dirt Town Community Loader", MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
     }
 }
 }  // namespace
@@ -806,9 +806,10 @@ void Report() {
         later += "\n  - " + l.name + " (needs " + l.text + ")";
         key += "|" + l.name + "@" + l.text;
     }
+    // TODO: name our releases page in this notice once its URL is decided
     if (!later.empty())
-        Notice(key, "These mods need a newer Dirt Town Mod Loader than this one (" + g_mineText + "), so they are not loaded:\n" + later +
-               "\n\nInstall the newest loader: its version.dll goes next to dirttown.exe.");
+        Notice(key, "These mods need a newer loader than this Dirt Town Community Loader (" + g_mineText + "), so they are not loaded:\n" + later +
+               "\n\nInstall the newest Dirt Town Community Loader: its version.dll goes next to dirttown.exe.");
 }
 
 std::string Sha256File(const fs::path& p) {

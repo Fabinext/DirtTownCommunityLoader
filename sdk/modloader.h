@@ -1,4 +1,4 @@
-// Dirt Town Mod Loader 4.0: what a code mod (a .dll in its mod folder) gets from the loader.
+// Dirt Town Community Loader 4.0 (the Dirt Town Mod Loader's SDK, API unchanged): what a code mod (a .dll in its mod folder) gets from the loader.
 //
 // The loader owns every change to the game's code. A mod never patches the game itself: it asks for events (the
 // moments it wants to run in) and the loader calls it there. Two mods can then never fight over the same bytes,

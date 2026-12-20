@@ -43,7 +43,7 @@ const char* const kKeyHelp =
     "# Delete this file to get every default back: the loader writes it again the next time the game starts.\n";
 
 std::vector<FileDef> g_files = {
-    { "mod_loader", "Mod loader settings", {
+    { "mod_loader", "Community Loader settings", {
         { "spawner", "false", "Enable the optional machine menu. Restart after changing this." },
         { "spawner menu", "F10", "Key for the spawner when enabled." },
         { "extended luau", "false", "Allow extra world and terrain APIs for trusted scripts. Ordinary machines do not need this. Restart required." },
@@ -230,7 +230,7 @@ void Init(const wchar_t* gameDir, LogFn log) {
         if (!fs::exists(p, ec)) {
             FILE* f = _wfopen(p.c_str(), L"wb");
             if (!f) { Log("mod_configs: cannot write %s.ini", d.file.c_str()); continue; }
-            if (d.file == "mod_loader") fprintf(f, "# Dirt Town Mod Loader 4\n# Optional tools. Leave these off for ordinary mods.\n");
+            if (d.file == "mod_loader") fprintf(f, "# Dirt Town Community Loader 4\n# Optional tools. Leave these off for ordinary mods.\n");
             else fprintf(f, "# %s\n%s", d.title.c_str(), AnyKey(d) ? kKeyHelp : "# Change a value and save.\n");
             for (auto& e : d.entries) {
                 std::string v = e.def;
@@ -248,7 +248,7 @@ void Init(const wchar_t* gameDir, LogFn log) {
         FILE* f = _wfopen(p.c_str(), L"ab");
         if (!f) continue;
         if (d.file == "mod_loader" && !have.count("spawner"))
-            fprintf(f, "\n# Dirt Town Mod Loader 4 - restart after changing features.\n"
+            fprintf(f, "\n# Dirt Town Community Loader 4 - restart after changing features.\n"
                        "# Ignore older notes on version trials, machine limits and tailgate controls.\n"
                        "# Pinned mods wait for a compatible build. Hot reload requires modder mode.\n");
         for (auto* e : missing)                           // the spawner as ReadOptions decided it (a 3.x file keeps F10)

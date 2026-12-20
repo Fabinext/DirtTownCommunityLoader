@@ -1,4 +1,4 @@
-// Dirt Town Mod Loader
+// Dirt Town Community Loader (based on the Dirt Town Mod Loader by veilednet, MIT)
 //
 // A proxy version.dll: Windows loads it from the game folder in place of the system one, it forwards
 // every version.dll function to the real one, and it lets mods replace any of the
@@ -86,7 +86,7 @@ static std::set<std::string> g_seen;
 static std::string U8(const fs::path& p) { auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); }
 static std::string Lower(std::string s) { for (auto& c : s) { c = (char)tolower((unsigned char)c); if (c == '\\') c = '/'; } return s; }
 
-#define LOADER_VERSION "4.0.6-community.1"
+#define LOADER_VERSION "4.0.7"
 static const char kVersionMark[] = "DT-MOD-LOADER-VERSION=" LOADER_VERSION ";";
 
 // Sites a mod ships (mods/<mod>/sites/<site>/<site>.toml) are copied into every player profile's sites
@@ -483,7 +483,7 @@ static void PrepareGame() {
     std::error_code ec;
     fs::create_directories(g_game / "mods", ec);
     g_log = _wfopen((g_game / "mods" / "modloader.log").c_str(), L"w");
-    Log("Dirt Town Mod Loader %s | %s", LOADER_VERSION, kVersionMark);
+    Log("Dirt Town Community Loader %s (based on the Dirt Town Mod Loader by veilednet) | %s", LOADER_VERSION, kVersionMark);
     cfg::ReadOptions(g_game);
     mods::Prepare(g_game, LOADER_VERSION, Log);
     kit::LoadMods(g_game, g_over, Log);

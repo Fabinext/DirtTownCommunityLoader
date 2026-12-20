@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.7
+
+- First release as the **Dirt Town Community Loader**, a community-maintained loader based on the Dirt Town Mod Loader by veilednet (MIT). It is 4.0.6-community.1 under its own name; the code works as before.
+- New name in the log's first line, the slip and the main-menu line, the message boxes, the inspector window, the settings file header and the DLL's file properties. Package names are now `DirtTownCommunityLoader_<version>.zip` and `DirtTownCommunityLoader_SDK_<version>.zip`.
+- Unchanged, so existing mods keep working: `version.dll`, the `mods/` layout, `mod_configs/mod_loader.ini`, the `DT-MOD-LOADER-VERSION=` mark, the exported functions and SDK API v5, and how `loader = "x.y"` in a mod's manifest is compared (mods asking for 4.0.6 or 4.0.6-community.1 load).
+- Supports public `8bc760ee0dcf` (Steam 27535554), staging3 `6b14b4017d86`, public `25c710534b58`, staging2 `3c3449b46d64` and the older builds, as 4.0.6-community.1 did.
+
 ## 4.0.6-community.1 (unofficial)
 
 - Unofficial community update until the original author releases one; based on 4.0.6 unchanged otherwise.
