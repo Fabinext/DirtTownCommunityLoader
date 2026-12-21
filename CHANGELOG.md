@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.0.8
+
+- Built with the stable Visual Studio compiler (14.51). 4.0.7 was built with a Visual Studio Insiders preview compiler (14.52) by mistake, and several virus scanners reported that file. The loader's code is the same as in 4.0.7; only the version number changed.
+- `tools/vsenv.bat` takes a stable Visual Studio first and a preview only when there is no other.
+
 ## 4.0.7
 
 - First release as the **Dirt Town Community Loader**, a community-maintained loader based on the Dirt Town Mod Loader by veilednet (MIT). It is 4.0.6-community.1 under its own name; the code works as before.

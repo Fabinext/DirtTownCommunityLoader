@@ -1,6 +1,6 @@
 // The loader on screen: a slip of the game's paper at the top when the game starts ("Dirt Town Community Loader
-// 4.0.7 loaded - 12 mods"), and a line at the foot of the main menu, left of the game's own "Dirt Town by ..." line, in its face, size
-// and colour ("Community Loader active - v4.0.7 - 12 mods").
+// 4.0.8 loaded - 12 mods"), and a line at the foot of the main menu, left of the game's own "Dirt Town by ..." line, in its face, size
+// and colour ("Community Loader active - v4.0.8 - 12 mods").
 //
 // Both are drawn from the foot line's ImDrawList::AddText call (0x128FECC), so they show on the main menu only, in
 // the game's ImGui frame (the context and allocator kit_spawner.cpp attached). Other mods' notes go below the slip:
