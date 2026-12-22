@@ -13,6 +13,8 @@ struct LightImGui { uint32_t gimgui, alloc_fn, free_fn, alloc_user, set_next_siz
 bool InitLight(uint8_t* ib, const LightImGui& a, LogFn log);
 void LightSheet(bool on);                               // the sheet on the light build (F10): kit::bring has this build
 bool LightSheetOn();
+// the main menu's "Loader mods" button and the list it opens; em: the size of the menu's foot line, the menu's scale
+void MenuFrame(float em);
 uint32_t GImGuiRva();
 bool On();
 uint8_t* Image();                                       // the game's image (null before Init)

@@ -1,12 +1,12 @@
-// The loader on screen: a slip of the game's paper at the top when the game starts ("Dirt Town Community Loader
-// 4.0.9 loaded - 12 mods"), and a line at the foot of the main menu, left of the game's own "Dirt Town by ..." line, in its face, size
-// and colour ("Community Loader active - v4.0.9 - 12 mods").
+// The loader on the main menu: a slip of the game's paper at the top when the game starts ("Dirt Town Community Loader
+// 4.0.10 loaded - 12 mods"), and a button at the foot that opens the list of the mods (kit_spawner.cpp MenuFrame).
 //
 // Both are drawn from the foot line's ImDrawList::AddText call (0x128FECC), so they show on the main menu only, in
 // the game's ImGui frame (the context and allocator kit_spawner.cpp attached). Other mods' notes go below the slip:
 // they ask ModLoaderNoticeBottom() (exported by version.dll) where to start; the trainer does.
 #include "kit_notice.h"
 #include "mod_dirs.h"
+#include "kit_spawner.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <windows.h>
@@ -26,7 +26,7 @@ constexpr ImU32 kPaperTop = IM_COL32(240, 224, 166, 255), kPaperBot = IM_COL32(2
 kit::notice::LogFn Log = [](const char*, ...) {};
 std::uint8_t* g_ib = nullptr;
 AddTextFn AddTextGame = nullptr;
-char g_foot[128], g_top[128];
+char g_top[128];
 ULONGLONG g_loadedAt = 0, g_shownAt = 0;
 volatile float g_bottom = 0;
 ImFont* g_bold = nullptr;
@@ -34,9 +34,16 @@ bool g_fontsDone = false;
 
 ImU32 Alpha(ImU32 c, float a) { return (c & 0x00FFFFFF) | (ImU32(((c >> 24) & 0xFF) * a) << 24); }
 
+// the number the button shows too: what loaded or went to the game's own mods
+void SlipText() {
+    int n = 0;
+    for (auto& m : mods::List()) n += m.state == mods::State::Loaded || m.state == mods::State::ModsPage;
+    snprintf(g_top, sizeof g_top, "Dirt Town Community Loader %s loaded \xC2\xB7 %d mod%s", mods::LoaderVersion(), n, n == 1 ? "" : "s");
+}
+
 void Top() {
     ULONGLONG now = GetTickCount64();
-    if (!g_shownAt) g_shownAt = now;
+    if (!g_shownAt) { g_shownAt = now; SlipText(); }     // again: a plugin may have failed since
     double age = double(now - g_shownAt) / 1000.0, life = kLife / 1000.0;
     if (age >= life) { g_bottom = 0; return; }
     ImGuiIO& io = ImGui::GetIO();
@@ -55,7 +62,7 @@ void Top() {
     g_bottom = y0 + h + 10 * k;                           // other notes start here (steady while this one fades)
 }
 
-void Footer(void* dl, void* font, float size, const float* pos, std::uint32_t col) {
+void Footer(float size) {
     ImGuiContext* ctx = *(ImGuiContext**)(g_ib + kGImGui);
     if (!ctx || !ctx->WithinFrameScope) return;
     ImGui::SetCurrentContext(ctx);
@@ -65,12 +72,8 @@ void Footer(void* dl, void* font, float size, const float* pos, std::uint32_t co
             for (ImFontConfig* c : f->Sources)
                 if (!g_bold && c && !_strnicmp(c->Name, "Roboto-Bold", 11)) g_bold = f;
     }
-    ImFont* f = font ? (ImFont*)font : ImGui::GetFont();
-    float sz = size > 0 ? size : ImGui::GetFontSize();
-    ImVec2 ts = f->CalcTextSizeA(sz, FLT_MAX, 0.0f, g_foot);
-    float x = std::floor(pos[0] - sz * 2.5f - ts.x);
-    if (x > 0) ((ImDrawList*)dl)->AddText(f, sz, ImVec2(x, pos[1]), col, g_foot);
     Top();
+    kit::spawner::MenuFrame(size / 0.75f);                // the foot line is written at 0.75 of the menu's letter size
 }
 }  // namespace
 
@@ -81,11 +84,8 @@ bool kit::notice::Init(std::uint8_t* ib, LogFn log) {
     g_ib = ib;
     AddTextGame = (AddTextFn)(ib + kAddText);
     g_loadedAt = GetTickCount64();
-    int n = mods::Count();
-    const char* v = mods::LoaderVersion();
-    snprintf(g_top, sizeof g_top, "Dirt Town Community Loader %s loaded \xC2\xB7 %d mod%s", v, n, n == 1 ? "" : "s");
-    snprintf(g_foot, sizeof g_foot, "Community Loader active \xC2\xB7 v%s \xC2\xB7 %d mod%s installed", v, n, n == 1 ? "" : "s");
-    Log("kit: on screen: \"%s\" at the top when the main menu shows, \"%s\" at its foot", g_top, g_foot);
+    SlipText();
+    Log("kit: on the main menu: \"%s\" at the top for a moment, the button \"Loader mods\" at its foot", g_top);
     return true;
 }
 
@@ -93,7 +93,7 @@ extern "C" void KitFooterText(void* dl, void* font, float size, const float* pos
                               float wrap, const float* clip) {
     AddTextGame(dl, font, size, pos, col, b, e, wrap, clip);
     if (!g_ib) return;
-    __try { Footer(dl, font, size, pos, col); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    __try { Footer(size); } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
 // > 0: start below this y (pixels); -1: the loader's slip is coming (the menu is not up yet): keep one slip's room

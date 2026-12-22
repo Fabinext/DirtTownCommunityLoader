@@ -25,6 +25,13 @@ const std::vector<std::filesystem::path>& Dirs();
 // how many of those are mods a player installed: a mod.toml, an override or sites folder, or a code .dll in it
 // (not the loader's own notes folder, not a folder of other files)
 int Count();
+// every mod found at start, loaded or not, for the main menu's list: loaded ones first, then those that did not load,
+// then those turned off (a _ in front of the name, or enabled = false)
+enum class State { Loaded, ModsPage, NotLoaded, Off };    // ModsPage: its machines are with the game's own mods
+struct Info { std::string id, name, version, note; State state; };
+std::vector<Info> List();
+// a code mod whose DLL did not load (the loading thread says so)
+void NotLoaded(const std::filesystem::path& dir, const std::string& why);
 // the loader's version, as Prepare was given it
 const char* LoaderVersion();
 // the folder of the mod named (its folder name), empty when it is not installed or turned off

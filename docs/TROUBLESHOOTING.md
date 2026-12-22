@@ -7,7 +7,7 @@ Start with `mods/modloader.log` beside the game. It is rewritten each launch. Co
 | Game will not start, or error `0xc0e90002` | Windows is blocking `version.dll`. See [below](#windows-blocks-the-loader) |
 | No log | Verify the DLL is beside `dirttown.exe` and the game can write to `mods/` |
 | Machine missing | Check it is in the folder shown on the MODS page, not in `mods/` beside the game. Read the game's MODS page and its `log/run.*.log` under the profile. Check the format and any manual copy with the same name |
-| Package skipped | Look for a missing file, missing or circular dependency, game pin, loader minimum or disabled folder |
+| Package skipped | The **Loader mods** button on the main menu shows the reason. Look for a missing file, missing or circular dependency, game pin, loader minimum or disabled folder |
 | File change missing | Search the log for the file, `CONFLICT` and `exactly 1`. Check the winner and the current base text |
 | F10 does nothing | Enable `spawner = true`, restart, enter a site and check the key binding |
 | Missing script tables | Confirm the game build and `extended luau` setting. Leave it off for untrusted scripts |

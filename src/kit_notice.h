@@ -1,6 +1,6 @@
 // What the loader says on screen (kit_notice.cpp): a slip at the top when the game starts ("Dirt Town
-// Community Loader 4.0.9 loaded - 12 mods"), the first of the notes at the top, and a line at the foot of the main menu beside the game's
-// own "Dirt Town by ..." line. kit.cpp puts the call in.
+// Community Loader 4.0.10 loaded - 12 mods"), the first of the notes at the top, and the main menu's button with the mod
+// list. kit.cpp puts the call in.
 #pragma once
 #include <cstdint>
 

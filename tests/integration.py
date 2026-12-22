@@ -33,6 +33,7 @@ def suite(root):
     log = run()
     assert "Gameplay integration inactive" in log and "spawner off" in log and "extended Luau off" in log
     assert "abc123def456" in log, log
+    assert "mods: 0 loaded, 0 with the game's own mods, 0 not loaded, 0 turned off" in log, log
     assert "spawner = false" in ini.read_text() and "strict game versions" not in ini.read_text()
     print("PASS clean startup, exports, forwarding and no runtime services")
     put(ini,"# custom\nspawner menu = F7\nstrict game versions = false\nhot reload = true\n")
@@ -107,6 +108,7 @@ def suite(root):
     assert (dest/"model.mesh").read_text()=="first" and not (native/"old").exists()
     assert "already installed manually" in log and (native/"manual/mod.toml").read_text()=="manual"
     assert "0 native plugins" in log
+    assert ", 2 with the game's own mods, " in log, log      # the one it installs and the one put there by hand
     marker=dest/".modloader"
     before=marker.read_bytes()
     assert "is current" in run()

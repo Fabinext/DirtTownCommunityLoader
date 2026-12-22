@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.10
+
+- New button **Loader mods** at the bottom of the main menu. It opens a list of every mod in the `mods` folder with its version and what became of it: loaded, handled by the game's MODS page, not loaded (with the reason) or turned off. A red dot on the button means that a mod did not load.
+- The note at the start ("Dirt Town Community Loader 4.0.10 loaded") now shows for every player. Before, it only came up with `modder mode = true`. The button replaces the small loader line at the foot of the main menu.
+- `mods/modloader.log` gets a line with the totals, for example `mods: 5 loaded, 1 with the game's own mods, 0 not loaded, 2 turned off`.
+- Same game builds and SDK API v5 as 4.0.9. Mods need no change.
+
 ## 4.0.9
 
 - Each event now has room for 32 callbacks instead of 16. With many code mods installed, the later ones could not subscribe ("no room for another tick callback (16 at most)"). Mods need no change; SDK API v5 stays the same.

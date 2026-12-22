@@ -13,6 +13,7 @@
 #include "luau_bridge.h"
 #include "net.h"
 #include "kit_bring.h"
+#include "mod_dirs.h"
 #include "ml_api.h"
 #include "mod_config.h"
 #include "imgui.h"
@@ -781,6 +782,198 @@ void Cards(const MLCard* c, int n) {
 }
 
 
+void FindFonts() {
+    static bool fontsDone = false;
+    if (!fontsDone) {                                  // the game's faces, by the file names it gave them
+        fontsDone = true;
+        auto find = [](const char* file) -> ImFont* {
+            for (ImFont* f : ImGui::GetIO().Fonts->Fonts)
+                for (ImFontConfig* c : f->Sources)
+                    if (c && !_strnicmp(c->Name, file, strlen(file))) return f;
+            return nullptr;
+        };
+        ImFont* def = ImGui::GetFont();
+        fBold = find("Roboto-Bold"); fLabel = find("Roboto-Regular"); fBlack = find("Roboto-Black");
+        fMono = find("CourierPrime-Regular"); fMonoBold = find("CourierPrime-Bold");
+        std::string names;
+        for (ImFont* f : ImGui::GetIO().Fonts->Fonts) names += std::string(names.empty() ? "" : ", ") + f->GetDebugName();
+        Log("spawner: the game's fonts: %s (bold %s, regular %s, black %s, courier %s); backend flags 0x%x",
+            names.c_str(), fBold ? "yes" : "no", fLabel ? "yes" : "no", fBlack ? "yes" : "no", fMono ? "yes" : "no",
+            (unsigned)ImGui::GetIO().BackendFlags);
+        if (!fBold) fBold = def;
+        if (!fLabel) fLabel = def;
+        if (!fBlack) fBlack = fBold;
+        if (!fMono) fMono = fLabel;
+        if (!fMonoBold) fMonoBold = fMono;
+    }
+}
+
+// ---- the main menu: a button at the foot, between the game's own buttons and the job ticket, that opens the list of the
+// loader's mods with what became of each. Sizes follow the menu's own scale (the player can set it in the game).
+bool g_modsOpen = false, g_modsHover = false;
+int g_menuFrame = -1;                                     // the last frame the menu was up
+ImGuiStyle g_menuStyle;                                   // the game's style and our scale, put back after each frame
+float g_menuK = 1.0f;
+ImGuiErrorRecoveryState g_menuStacks;
+
+// text cut to a width, with ".." at the end
+std::string Fit(const std::string& t, float width) {
+    if (ImGui::CalcTextSize(t.c_str()).x <= width) return t;
+    std::string s = t;
+    while (!s.empty()) {
+        do s.pop_back(); while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80);   // a whole UTF-8 letter
+        if (!s.empty() && (unsigned char)s.back() >= 0xC0) s.pop_back();
+        if (ImGui::CalcTextSize((s + "..").c_str()).x <= width) break;
+    }
+    return s + "..";
+}
+
+void ModSheet(const std::vector<mods::Info>& list) {
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    const float k = g_k;
+    // left of the site register, under the game's name, above the buttons: over nothing one can click
+    const float w = std::fmin(590 * k, disp.x - 20 * k), top = std::fmin(178 * k, disp.y * 0.2f);
+    const float h = std::fmin(650 * k, disp.y - top - 118 * k);
+    const float x = std::fmax(10 * k, (disp.x - 785 * k - w) * 0.5f);
+    if (h < 120 * k) return;
+    ImGui::SetNextWindowPos(ImVec2(std::floor(x), std::floor(top)), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(std::floor(w), std::floor(h)), ImGuiCond_Always);
+    const ImGuiWindowFlags fl = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollWithMouse |
+        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoNav;
+    if (!ImGui::Begin("##dtmods", nullptr, fl)) { ImGui::End(); return; }
+    g_modsHover |= ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize(), pad = ImGui::GetStyle().WindowPadding;
+    dl->PushClipRectFullScreen();
+    Paper(dl, wp, ImVec2(wp.x + ws.x, wp.y + ws.y));
+    Clip(dl, wp.x + ws.x * 0.5f, wp.y, ws.x * 0.22f);
+    dl->PopClipRect();
+    ImGui::Dummy(ImVec2(0, 4 * k));
+    { Font f(fBlack, kTitle); ImGui::TextUnformatted("LOADER MODS"); }
+    const ImVec2 back = ImGui::GetCursorScreenPos();
+    const float c = 22 * k;
+    const ImVec2 a(wp.x + ws.x - pad.x - c, wp.y + pad.y + 8 * k);
+    ImGui::SetCursorScreenPos(a);
+    if (ImGui::InvisibleButton("##close", ImVec2(c, c))) g_modsOpen = false;
+    const float in = ImGui::IsItemHovered() ? 2 * k : 3.5f * k;
+    dl->AddLine(ImVec2(a.x + in, a.y + in), ImVec2(a.x + c - in, a.y + c - in), kRed, 4.2f * k);
+    dl->AddLine(ImVec2(a.x + c - in, a.y + in), ImVec2(a.x + in, a.y + c - in), kRed, 4.2f * k);
+    ImGui::SetCursorScreenPos(back);
+    {
+        const ImVec2 p = ImGui::GetCursorScreenPos(); const float full = ImGui::GetContentRegionAvail().x, t = Px(3);
+        dl->AddRectFilled(p, ImVec2(p.x + full, p.y + t), kInk);
+        ImGui::Dummy(ImVec2(full, t + 3 * k));
+    }
+    int on = 0, bad = 0, off = 0;
+    for (auto& m : list) (m.state == mods::State::Off ? off : m.state == mods::State::NotLoaded ? bad : on)++;
+    char line[160];
+    int at = snprintf(line, sizeof line, "COMMUNITY LOADER %s \xC2\xB7 %d LOADED", mods::LoaderVersion(), on);
+    if (bad) at += snprintf(line + at, sizeof line - at, " \xC2\xB7 %d NOT LOADED", bad);
+    if (off) snprintf(line + at, sizeof line - at, " \xC2\xB7 %d OFF", off);
+    Dim(line);
+    ImGui::Dummy(ImVec2(0, 4 * k));
+
+    ImGui::BeginChild("##mods", ImVec2(0, -34 * k), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
+    ImDrawList* cl = ImGui::GetWindowDrawList();
+    if (list.empty()) Dim("The mods folder next to dirttown.exe is empty.");
+    for (size_t i = 0; i < list.size(); i++) {
+        const mods::Info& m = list[i];
+        ImGui::PushID((int)i);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float full = ImGui::GetContentRegionAvail().x - 4 * k, rh = RowH();
+        const bool dim = m.state == mods::State::Off, red = m.state == mods::State::NotLoaded;
+        const char* word = red ? "NOT LOADED" : dim ? "OFF" : m.state == mods::State::ModsPage ? "MODS PAGE" : "LOADED";
+        float right = p.x + full;
+        {
+            Font f(fBold, kCaps * 0.8f);
+            const ImVec2 ts = ImGui::CalcTextSize(word);
+            const ImVec2 q(right - ts.x - 12 * k, p.y + std::floor((rh - ts.y - 6 * k) * 0.5f)), r(right, q.y + ts.y + 6 * k);
+            if (dim) Frame(cl, q, r, Px(1.4f), kMuted); else cl->AddRectFilled(q, r, red ? kRed : Col(kInk, 0.85f));
+            cl->AddText(ImVec2(q.x + 6 * k, q.y + 3 * k), dim ? kMuted : kPaper, word);
+            right = q.x - 10 * k;
+        }
+        if (!m.version.empty()) {
+            Font f(fMono, kMono * 0.9f);
+            const std::string v = Fit(m.version, 150 * k);
+            const ImVec2 ts = ImGui::CalcTextSize(v.c_str());
+            cl->AddText(ImVec2(right - ts.x, p.y + std::floor((rh - ts.y) * 0.5f)), dim ? kMuted : kInk, v.c_str());
+            right -= ts.x + 10 * k;
+        }
+        {
+            Font f(fLabel, kLabel);
+            const std::string n = Fit(m.name, right - p.x - 20 * k);
+            const ImVec2 ts = ImGui::CalcTextSize(n.c_str());
+            cl->AddText(ImVec2(p.x, p.y + std::floor((rh - ts.y) * 0.5f)), dim ? kMuted : kInk, n.c_str());
+            Leader(cl, p.x + ts.x + 10 * k, right, p.y + rh * 0.62f, dim ? 0.3f : 0.55f);
+        }
+        ImGui::Dummy(ImVec2(full, rh - ImGui::GetStyle().ItemSpacing.y));
+        if (!m.note.empty()) {
+            Font f(fLabel, kSmall);
+            ImGui::PushStyleColor(ImGuiCol_Text, red ? kRed : kMuted);
+            WordWrap(m.note.c_str(), full);
+            ImGui::PopStyleColor();
+            ImGui::Dummy(ImVec2(0, 2 * k));
+        }
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    {
+        const ImVec2 p = ImGui::GetCursorScreenPos(); const float full = ImGui::GetContentRegionAvail().x;
+        dl->AddRectFilled(ImVec2(p.x, p.y + 2 * k), ImVec2(p.x + full, p.y + 2 * k + Px(1)), kRule);
+        ImGui::Dummy(ImVec2(full, 4 * k));
+        Dim("Mods from the mods folder. Workshop machines are on the game's MODS page.");
+    }
+    ImGui::End();
+}
+
+void MenuImpl(float em) {
+    ImGuiContext* ctx = *(ImGuiContext**)(g_ib + kGImGui);
+    if (!ctx || !ctx->WithinFrameScope) return;
+    ImGui::SetCurrentContext(ctx);
+    FindFonts();
+    const ImVec2 disp = ImGui::GetIO().DisplaySize;
+    if (disp.x < 320 || disp.y < 240) return;
+    if (ctx->FrameCount > g_menuFrame + 1) g_modsOpen = false;   // back from a site: the menu starts without the list
+    g_menuFrame = ctx->FrameCount;
+    const float plain = disp.y / 1080.0f;
+    g_k = em / 18.3f;                                      // the menu's letter size where its layout below was measured
+    if (!(g_k > plain * 0.4f && g_k < plain * 3.0f)) g_k = plain;
+    const float k = g_k;
+    Style(ImGui::GetStyle(), k);
+    const auto list = mods::List();
+    int on = 0; bool bad = false;
+    for (auto& m : list) { on += m.state == mods::State::Loaded || m.state == mods::State::ModsPage; bad |= m.state == mods::State::NotLoaded; }
+    char text[48]; snprintf(text, sizeof text, "Loader mods \xC2\xB7 %d", on);
+    // a strip like the game's own (settings, mods, quit): the middle of the screen, or of the room between that strip
+    // and the job ticket; one row higher when the screen is too narrow for both
+    const float bw = ButtonW(text), w = bw + 12 * k, h = std::floor(38.4f * k), lo = 490 * k, hi = disp.x - 795 * k;
+    float x = (disp.x - w) * 0.5f, y = disp.y - 20 * k - h;
+    if (hi - lo >= w) x = x < lo ? lo : x + w > hi ? hi - w : x;
+    else { x = 245 * k; y -= h + 12 * k; }
+    ImGui::SetNextWindowPos(ImVec2(std::floor(x), std::floor(y)), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(std::floor(w), h), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::floor(6 * k), std::floor(5 * k)));
+    const bool open = ImGui::Begin("##dtmodsbutton", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
+        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
+    ImGui::PopStyleVar();
+    g_modsHover = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    if (open) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 a = ImGui::GetWindowPos(), b(a.x + std::floor(w), a.y + h);
+        dl->PushClipRectFullScreen();
+        for (int i = 3; i >= 1; --i) dl->AddRectFilled(ImVec2(a.x - i + 3, a.y - i + 5), ImVec2(b.x + i + 3, b.y + i + 5), IM_COL32(0, 0, 0, 20), 3.0f);
+        dl->AddRectFilled(a, b, IM_COL32(238, 230, 205, 255));
+        dl->PopClipRect();
+        if (Button(text, ImVec2(bw, 0), g_modsOpen, kCaps, h - 2 * std::floor(5 * k))) g_modsOpen = !g_modsOpen;
+        if (bad) dl->AddCircleFilled(ImVec2(b.x - 6 * k, a.y + 6 * k), 4.5f * k, kRed);   // one did not load
+    }
+    ImGui::End();
+    if (g_modsOpen) ModSheet(list);
+    // a click beside it is for the game's menu, which may put its own sheet or question there: the list makes room
+    if (!g_modsHover && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) g_modsOpen = false;
+}
+
 bool OurWindow() { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); return pid == GetCurrentProcessId(); }
 
 void FrameImpl(std::uintptr_t site) {
@@ -840,29 +1033,7 @@ void FrameImpl(std::uintptr_t site) {
     ImGuiContext* ctx = *(ImGuiContext**)(g_ib + kGImGui);
     if (!ctx || !ctx->WithinFrameScope) return;
     ImGui::SetCurrentContext(ctx);
-    static bool fontsDone = false;
-    if (!fontsDone) {                                  // the game's faces, by the file names it gave them
-        fontsDone = true;
-        auto find = [](const char* file) -> ImFont* {
-            for (ImFont* f : ImGui::GetIO().Fonts->Fonts)
-                for (ImFontConfig* c : f->Sources)
-                    if (c && !_strnicmp(c->Name, file, strlen(file))) return f;
-            return nullptr;
-        };
-        ImFont* def = ImGui::GetFont();
-        fBold = find("Roboto-Bold"); fLabel = find("Roboto-Regular"); fBlack = find("Roboto-Black");
-        fMono = find("CourierPrime-Regular"); fMonoBold = find("CourierPrime-Bold");
-        std::string names;
-        for (ImFont* f : ImGui::GetIO().Fonts->Fonts) names += std::string(names.empty() ? "" : ", ") + f->GetDebugName();
-        Log("spawner: the game's fonts: %s (bold %s, regular %s, black %s, courier %s); backend flags 0x%x",
-            names.c_str(), fBold ? "yes" : "no", fLabel ? "yes" : "no", fBlack ? "yes" : "no", fMono ? "yes" : "no",
-            (unsigned)ImGui::GetIO().BackendFlags);
-        if (!fBold) fBold = def;
-        if (!fLabel) fLabel = def;
-        if (!fBlack) fBlack = fBold;
-        if (!fMono) fMono = fLabel;
-        if (!fMonoBold) fMonoBold = fMono;
-    }
+    FindFonts();
     g_k = Scale();
     ImGuiStyle saved = ImGui::GetStyle();
     Style(ImGui::GetStyle(), g_k);
@@ -934,6 +1105,30 @@ void LightSheet(bool on) {
     g_lightSheet = on && g_light;
     if (g_lightSheet) Log("spawner: on %s (the station's catalog, read in a site)", g_keyName);
 }
+// The game's style and window stack are as before after every frame, also when something in ours went wrong: then the
+// menu goes on without the button.
+void MenuFrame(float em) {
+    static bool failed = false;
+    if (failed || !g_on || !g_ib) return;
+    ImGuiContext* ctx = *(ImGuiContext**)(g_ib + kGImGui);
+    if (!ctx || !ctx->WithinFrameScope) return;
+    ImGui::SetCurrentContext(ctx);
+    ImGui::ErrorRecoveryStoreState(&g_menuStacks);
+    g_menuStyle = ImGui::GetStyle();
+    g_menuK = g_k;
+    __try { MenuImpl(em); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {
+        failed = true;
+        ImGuiIO& io = ImGui::GetIO();
+        const bool as = io.ConfigErrorRecoveryEnableAssert, lg = io.ConfigErrorRecoveryEnableDebugLog, tip = io.ConfigErrorRecoveryEnableTooltip;
+        io.ConfigErrorRecoveryEnableAssert = io.ConfigErrorRecoveryEnableDebugLog = io.ConfigErrorRecoveryEnableTooltip = false;
+        __try { ImGui::ErrorRecoveryTryToRecoverState(&g_menuStacks); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        io.ConfigErrorRecoveryEnableAssert = as; io.ConfigErrorRecoveryEnableDebugLog = lg; io.ConfigErrorRecoveryEnableTooltip = tip;
+        Log("kit: the main menu's mod list failed (code %08lX) and is off until the next start", GetExceptionCode());
+    }
+    ImGui::GetStyle() = g_menuStyle;
+    g_k = g_menuK;
+}
 uint32_t GImGuiRva() { return kGImGui; }
 bool On() { return g_on; }
 bool ImGuiInfo(MLImGui* out) {
@@ -945,7 +1140,7 @@ bool ImGuiInfo(MLImGui* out) {
     out->free = *(ImGuiMemFreeFunc*)(g_ib + kFreeFn);
     out->user = *(void**)(g_ib + kAllocUser);
     out->font_bold = fBold; out->font_regular = fLabel; out->font_black = fBlack; out->font_mono = fMono; out->font_mono_bold = fMonoBold;
-    out->scale = g_k;
+    out->scale = Scale();
     return true;
 }
 uint8_t* Image() { return g_ib; }

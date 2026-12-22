@@ -38,6 +38,7 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
         if args.expect:
             assert any(line.startswith('game: Dirt Town ') and args.expect in line.split(',')[0].split()
                        for line in log.splitlines()), log[:400]
+        assert 'the button "Loader mods" at its foot' in log and 'no mod list on' not in log, log[-1200:]
         if name in ('core','data'):
             assert 'Gameplay integration inactive' in log and 'kit: game ' not in log
             if name == 'data':
@@ -60,7 +61,5 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                 if 'Dirt Town 0.2.0 6b14b4017d86' in log:
                     assert 'simulators site+0x15958, spawn beside game+0xD70B20' in log, log
                     assert 'get cell +0x9045B0, set cell +0x91DFF0, grid fields +0x0' in log, log
-            if name in ('dev','all'):
-                assert 'Developer footer unavailable' not in log, log
             if name == 'all':
                 assert 'tick draw_item frame spawner cab_screen camera' in log, log

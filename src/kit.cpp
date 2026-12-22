@@ -302,13 +302,6 @@ static bool PatchLight(const LightBuild& L) {
                 got += " cab_screen camera";
             } else Log("kit: the game's cab screen code is not what was expected: no cab_screen / camera events");
         }
-        if (opt.developer && Call5Is(L.footCall, L.addText) && BytesAre(L.footLea, "488d0d")) {
-            kit::notice::SetBuild(L.imgui.gimgui, L.addText);
-            if (kit::notice::Init(g_ib, Log)) {
-                absJmp(stubs + 0x100, (void*)&KitFooterText);
-                w.Call(L.footCall, stubs + 0x100);
-            }
-        } else if (opt.developer) Log("Developer footer unavailable");
     } else Log("kit: the game's HUD calls are not what was expected: no frame (code mods' windows, the loader's slips)");
     Log("kit: game %s has its own mods: light hooks in (%s), %d code changes; machines come from the game's mods folder",
         L.id, got.empty() ? "none" : got.c_str() + 1, w.n);
@@ -316,25 +309,62 @@ static bool PatchLight(const LightBuild& L) {
 }
 
 
-bool PatchGame(LogFn log, const std::vector<std::string>& plugins) {
-    Log = log;
+// The main menu's button with the mod list, and the slip at the start. For every player, so also when nothing else of
+// the loader is on: it hangs on the one call that draws the menu's foot line.
+static void PatchMenu(const LightBuild& L) {
+    g_ib = (uint8_t*)GetModuleHandleW(nullptr);
+    if (!Call5Is(L.footCall, L.addText) || !BytesAre(L.footLea, "488d0d") ||
+        !(kit::spawner::On() || kit::spawner::InitLight(g_ib, L.imgui, Log))) {
+        Log("kit: the main menu is not what was expected: no mod list on it");
+        return;
+    }
+    uint8_t* page = nullptr;
+    for (uintptr_t a = ((uintptr_t)g_ib + 0x4000000) & ~(uintptr_t)0xFFFF; a < (uintptr_t)g_ib + 0x60000000; a += 0x10000)
+        if ((page = (uint8_t*)VirtualAlloc((void*)a, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE))) break;
+    if (!page || !Near(page, g_ib) || !Near(page + 0x1000, g_ib + 0x1000)) { Log("kit: no memory near the game: no mod list on the main menu"); return; }
+    kit::notice::SetBuild(L.imgui.gimgui, L.addText);
+    kit::notice::Init(g_ib, Log);
+    memset(page, 0xCC, 0x1000);
+    page[0] = 0xFF; page[1] = 0x25; memset(page + 2, 0, 4);
+    const uint64_t to = (uint64_t)(void*)&KitFooterText;
+    memcpy(page + 6, &to, 8);
+    FlushInstructionCache(GetCurrentProcess(), page, 16);
+    Writer w;
+    w.Call(L.footCall, page);
+}
+
+static const LightBuild* ThisBuild(uint64_t* size) {
     wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::error_code ec;
-    uint64_t size = fs::file_size(exe, ec);
+    *size = fs::file_size(exe, ec);
+    for (auto& L : kLight) if (*size == L.size && mods::GameId() == L.id) return &L;
+    return nullptr;
+}
+
+void MenuNote(LogFn log) {
+    Log = log;
+    uint64_t size = 0;
+    if (const LightBuild* L = ThisBuild(&size)) PatchMenu(*L);
+}
+
+bool PatchGame(LogFn log, const std::vector<std::string>& plugins) {
+    Log = log;
+    uint64_t size = 0;
     const std::string& id = mods::GameId();
-    for (auto& L : kLight)
-        if (size == L.size && id == L.id) {
-            ml::SetPosSlot(L.posSlot ? L.posSlot : 22);
-            ml::SetSite(true, L.siteMachines, L.siteSeat, L.sitePlayer, L.siteWalkers);
-            ml::SetSiteCountList(L.countList);
-            if (!kit::bring::InitPosition((uint8_t*)GetModuleHandleW(nullptr), L.id))
-                Log("SDK: on-foot player position unavailable");
-            ml::StartServices();
-            const auto& opt = cfg::Features();
-            if ((opt.spawner || opt.developer || opt.luau || !EventMods().empty()) && PatchLight(L))
-                ml::EngineOn();
-            return true;
-        }
+    if (const LightBuild* build = ThisBuild(&size)) {
+        const LightBuild& L = *build;
+        ml::SetPosSlot(L.posSlot ? L.posSlot : 22);
+        ml::SetSite(true, L.siteMachines, L.siteSeat, L.sitePlayer, L.siteWalkers);
+        ml::SetSiteCountList(L.countList);
+        if (!kit::bring::InitPosition((uint8_t*)GetModuleHandleW(nullptr), L.id))
+            Log("SDK: on-foot player position unavailable");
+        ml::StartServices();
+        const auto& opt = cfg::Features();
+        if ((opt.spawner || opt.developer || opt.luau || !EventMods().empty()) && PatchLight(L))
+            ml::EngineOn();
+        PatchMenu(L);
+        return true;
+    }
     Log("Unsupported build %s (%llu bytes). Runtime events, extended Luau and spawner disabled.",
         id.empty() ? "unknown" : id.c_str(), (unsigned long long)size);
     BranchNotice(size, plugins);

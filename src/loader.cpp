@@ -86,7 +86,7 @@ static std::set<std::string> g_seen;
 static std::string U8(const fs::path& p) { auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); }
 static std::string Lower(std::string s) { for (auto& c : s) { c = (char)tolower((unsigned char)c); if (c == '\\') c = '/'; } return s; }
 
-#define LOADER_VERSION "4.0.9"
+#define LOADER_VERSION "4.0.10"
 static const char kVersionMark[] = "DT-MOD-LOADER-VERSION=" LOADER_VERSION ";";
 
 // Sites a mod ships (mods/<mod>/sites/<site>/<site>.toml) are copied into every player profile's sites
@@ -357,7 +357,10 @@ static DWORD WINAPI LoadPlugins(LPVOID) {
         DWORD err = m ? 0 : GetLastError();
         std::lock_guard<std::mutex> lk(g_mx);
         if (m) Log("code mod loaded: %s", U8(p).c_str());
-        else Log("code mod FAILED to load (error %lu): %s", err, U8(p).c_str());
+        else {
+            Log("code mod FAILED to load (error %lu): %s", err, U8(p).c_str());
+            mods::NotLoaded(p.parent_path(), U8(p.filename()) + " did not load (Windows error " + std::to_string(err) + ")");
+        }
         pl.mod = m;
         if (hot && m) g_plugins.push_back(pl);
     }
@@ -498,15 +501,18 @@ static void PrepareGame() {
         g_over.size(), g_dlls.size(), opt.spawner ? "on" : "off", opt.luau ? "on" : "off", opt.developer ? "on" : "off");
     ml::Init((uint8_t*)GetModuleHandleW(nullptr), Log);
     ml::SetSite(false, 0, 0, 0, 0);
+    g_prevFilter = SetUnhandledExceptionFilter(CrashNote);
     if (runtime) {
-        g_prevFilter = SetUnhandledExceptionFilter(CrashNote);
         std::vector<std::string> plugins;
         for (auto& p : g_dlls) plugins.push_back(kit::ModName(p.parent_path()));
         if (!kit::PatchGame(Log, plugins) && !g_dlls.empty()) {
             Log("Native plugins skipped on this unsupported game build.");
             g_dlls.clear();
         }
-    } else Log("Files and official machines only. Gameplay integration inactive.");
+    } else {
+        Log("Files and official machines only. Gameplay integration inactive.");
+        kit::MenuNote(Log);
+    }
     if (!g_dlls.empty() || mods::NeedsReport()) {
         if (HANDLE t = CreateThread(nullptr, 0, LoadPlugins, nullptr, 0, nullptr)) CloseHandle(t);
         else Log("Could not start plugin worker");
