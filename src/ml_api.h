@@ -55,6 +55,7 @@ void Toast(const char* t);                               // a passing note from 
 // hot reload: every event callback of this module is dropped and their slots freed (true), once no callback runs.
 // false (and why) for a module that used HookCall: its hooks stay, so it must stay loaded.
 bool DropModule(void* module, std::string* why);
+void ReportCallbacks();                                  // a log line: how many callbacks each event has
 }
 
 extern "C" std::uint8_t g_modMouse;                      // a mod's window has the mouse (kit_thunks.asm)

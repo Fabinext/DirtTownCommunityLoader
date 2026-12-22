@@ -34,7 +34,7 @@ bool g_wanted[ML_EVENT_COUNT] = {};
 bool g_avail[ML_EVENT_COUNT] = {};
 
 // subscribers: appended on the loading thread, read on the game's threads (the count goes up after the slot is set)
-constexpr int kMax = 16;
+constexpr int kMax = 32;                                  // per event (16 up to 4.0.8)
 struct Sub { void* fn; char mod[40]; std::atomic<int> faults; std::atomic<bool> off; HMODULE owner; bool dead; };
 std::atomic<int> g_inflight{0};                          // callbacks running now (hot reload waits for 0)
 std::set<HMODULE> g_hookOwners;                           // code mods that used HookCall (never unloaded)
@@ -506,6 +506,19 @@ bool DropModule(void* mv, std::string* why) {
     for (int i = 0; i < 2000 && g_inflight.load(std::memory_order_acquire); i++) Sleep(1);   // let running callbacks end
     if (g_inflight.load()) { if (why) *why = "a callback did not finish within 2 s"; return false; }
     return true;
+}
+void ReportCallbacks() {
+    char b[512] = "";
+    int at = 0;
+    {
+        std::lock_guard<std::mutex> lk(g_subLock);
+        for (int ev = 1; ev < ML_EVENT_COUNT; ev++) {
+            int used = 0;
+            for (int i = 0, n = g_nsubs[ev].load(); i < n; i++) used += !g_subs[ev][i].dead;
+            if (used && at < (int)sizeof b) at += snprintf(b + at, sizeof b - at, "%s%s %d", at ? ", " : "", kNames[ev], used);
+        }
+    }
+    Log("callbacks in use (%d at most per event): %s", kMax, at ? b : "none");
 }
 const char* TakeToast() {
     static char t[128];

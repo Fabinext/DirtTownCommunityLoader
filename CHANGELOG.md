@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.0.9
+
+- Each event now has room for 32 callbacks instead of 16. With many code mods installed, the later ones could not subscribe ("no room for another tick callback (16 at most)"). Mods need no change; SDK API v5 stays the same.
+- `mods/modloader.log` gets a line a few seconds after the code mods have loaded with how many callbacks each event has in use, for example `callbacks in use (32 at most per event): tick 14, frame 9`.
+
 ## 4.0.8
 
 - Built with the stable Visual Studio compiler (14.51). 4.0.7 was built with a Visual Studio Insiders preview compiler (14.52) by mistake, and several virus scanners reported that file. The loader's code is the same as in 4.0.7; only the version number changed.
