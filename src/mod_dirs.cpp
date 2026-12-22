@@ -33,6 +33,10 @@ LogFn Log = NoLog;
 fs::path g_game, g_cache;
 std::vector<fs::path> g_dirs;
 int g_mine = 0;
+// A mod's `loader = "x.y"` may mean the Dirt Town Mod Loader this one is based on, which counts on by itself. Up to this
+// version everything it offers mods (SDK v5, events, script functions, mod.toml) is here too: checked against 4.1.1.
+constexpr int kAlsoFrom = 40100, kAlsoTo = 40199;         // 4.1.x (4.0.7 to 4.0.99 are this loader's own numbers)
+constexpr const char* kAlsoRunsText = "4.1.x";
 std::string g_mineText;
 struct Late { std::string name; int need; std::string text; };
 std::vector<Late> g_late;                                 // mods that need a newer loader
@@ -740,10 +744,14 @@ void Prepare(const fs::path& game, const char* loaderVersion, LogFn log) {
                 row(State::NotLoaded, why);
                 continue;
             }
-            if (!manifest.minLoader.empty() && VersionKey(manifest.minLoader.c_str()) > g_mine) {
+            const int needs = manifest.minLoader.empty() ? 0 : VersionKey(manifest.minLoader.c_str());
+            const bool theirs = needs >= kAlsoFrom && needs <= kAlsoTo;
+            if (needs > g_mine && theirs)
+                Log("%s: made for loader %s, runs on this one too", m.name.c_str(), manifest.minLoader.c_str());
+            if (needs > g_mine && !theirs) {
                 Log("skip %s: needs loader %s", m.name.c_str(), manifest.minLoader.c_str());
                 row(State::NotLoaded, "Needs loader " + manifest.minLoader + " or newer");
-                g_late.push_back({ m.name, VersionKey(manifest.minLoader.c_str()), manifest.minLoader });
+                g_late.push_back({ m.name, needs, manifest.minLoader });
                 continue;
             }
             dependencies[m.low] = std::move(manifest.dependencies);
@@ -917,8 +925,9 @@ void Report() {
     }
     // releases: https://github.com/Fabinext/DirtTownCommunityLoader/releases (the notice keeps a neutral text)
     if (!later.empty())
-        Notice(key, "These mods need a newer loader than this Dirt Town Community Loader (" + g_mineText + "), so they are not loaded:\n" + later +
-               "\n\nInstall the newest Dirt Town Community Loader: its version.dll goes next to dirttown.exe.");
+        Notice(key, "These mods ask for a newer loader, so they are not loaded:\n" + later +
+               "\n\nYou have Dirt Town Community Loader " + g_mineText + ". It also runs mods made for Dirt Town Mod Loader up to " + kAlsoRunsText +
+               ".\n\nLook for a newer Dirt Town Community Loader: its version.dll goes next to dirttown.exe.");
 }
 
 std::string Sha256File(const fs::path& p) {

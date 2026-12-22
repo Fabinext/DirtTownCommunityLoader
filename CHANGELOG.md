@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.12
+
+- Mods that ask for `loader = "4.1"` or `"4.1.1"` load again. Those numbers are from the Dirt Town Mod Loader, which counts its versions separately. Everything it offers mods up to 4.1.1 works here too, so this loader now accepts them. A mod that asks for more than 4.1.x is still refused.
+- Script mods on public `8bc760ee0dcf` (extended Luau): `terrain` works again, and so do `world.jobs` and `world.complete_job`. They were off on this build.
+- The message about a mod that needs a newer loader says which loader you have and what it accepts.
+
 ## 4.0.11
 
 - F10 has a new tab **In this save**. It lists your spawned machines on the site, the mod machines in your depot, and what the save still keeps from mods that are missing or turned off. Each entry has a Delete button that asks first and names what goes with it. Deleting is final once the game saves. In a session only the host can use it. The machines a site starts with are not listed, because the game puts them back.

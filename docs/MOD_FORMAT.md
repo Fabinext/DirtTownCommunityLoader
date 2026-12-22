@@ -10,7 +10,7 @@ Place root keys before the first table. All keys below are optional. A plain rep
 | --- | --- |
 | `name = "My mod"`, `version = "1.0"` | Display text and release version |
 | `enabled = false` | Skip this package |
-| `loader = "4.0"` | Minimum loader version. Use this if you depend on v4 behavior |
+| `loader = "4.0"` | Minimum loader version. Use this if you depend on v4 behavior, and only ask for what you need: `"4.0"` runs for the most players. This loader also accepts mods that ask for Dirt Town Mod Loader up to `4.1.x` |
 | `game = ["3c3449b46d64"]` | Restrict to tested build IDs. Omit for portable mods |
 | `needs = ["ui/card.jpg"]` | Files required inside your package, relative to the file root below |
 | `requires = ["base_pack"]` | Other active loader folder IDs, case-insensitive. Missing or circular dependencies skip the dependent package |

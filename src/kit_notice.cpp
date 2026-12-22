@@ -1,5 +1,5 @@
 // The loader on the main menu: a slip of the game's paper at the top when the game starts ("Dirt Town Community Loader
-// 4.0.11 loaded - 12 mods"), and a button at the foot that opens the list of the mods (kit_spawner.cpp MenuFrame).
+// 4.0.12 loaded - 12 mods"), and a button at the foot that opens the list of the mods (kit_spawner.cpp MenuFrame).
 //
 // Both are drawn from the foot line's ImDrawList::AddText call (0x128FECC), so they show on the main menu only, in
 // the game's ImGui frame (the context and allocator kit_spawner.cpp attached). Other mods' notes go below the slip:

@@ -112,6 +112,10 @@ static int Run(const fs::path& root, const char* picture) {
     Put(m / "good/mod.toml", "name = \"Vehicle Switch (Tab)\"\nversion = \"1.2.5\"\n");
     Put(m / "roads/mod.toml", "name = \"AutoDump Roads\"\nversion = \"0.6.0-roads.22\"\n");
     Put(m / "late/mod.toml", "name = \"Made for tomorrow\"\nversion = \"3.0\"\nloader = \"99.0\"\n");
+    Put(m / "keen/mod.toml", "name = \"Road stakes\"\nloader = \"4.1\"\n");
+    Put(m / "keen2/mod.toml", "name = \"Dozer sound\"\nloader = \"4.1.1\"\n");
+    Put(m / "next/mod.toml", "name = \"Next one\"\nloader = \"4.2\"\n");
+    Put(m / "ours/mod.toml", "name = \"Our next one\"\nloader = \"4.0.13\"\n");
     Put(m / "wrong/mod.toml", "name = \"Old cab\"\ngame = [\"123456789abc\"]\n");
     Put(m / "needy/mod.toml", "name = \"A trailer pack with quite a long name that does not fit on one line of the sheet at all\"\nversion = \"2.1\"\nrequires = [\"absent\"]\n");
     Put(m / "broken/mod.toml", "name = \"Broken\nversion =\n");
@@ -128,18 +132,21 @@ static int Run(const fs::path& root, const char* picture) {
     Put(m / "child/mod.toml", "requires = [\"parked\", \"late\", \"selfish\"]\n");
     Put(m / "page/mod.toml", "name = \"Machine\"\nformat = 2\n");
     Put(m / fs::path(u8"gr\u00f6\u00dfe/mod.toml"), "name = \"Gr\xC3\xB6\xC3\x9F" "e\"\n");
-    mods::Prepare(root, "4.0.11", TestLog);
+    mods::Prepare(root, "4.0.12", TestLog);
     auto l = mods::List();
     using S = mods::State;
-    CHECK(l.size() == 18 && !Find(l, "notes") && !Find(l, "wrap"));
+    CHECK(l.size() == 22 && !Find(l, "notes") && !Find(l, "wrap"));
     CHECK(Find(l, "good") && Find(l, "good")->state == S::Loaded && Find(l, "good")->name == "Vehicle Switch (Tab)" && Find(l, "good")->version == "1.2.5");
     CHECK(Find(l, "late")->state == S::NotLoaded && Find(l, "late")->note == "Needs loader 99.0 or newer");
+    // made for the loader this one is based on: up to 4.1.x it runs, past that it is refused
+    CHECK(Find(l, "keen")->state == S::Loaded && Find(l, "keen2")->state == S::Loaded && Find(l, "next")->state == S::NotLoaded && Find(l, "ours")->state == S::NotLoaded);
+    CHECK(g_text.find("keen2: made for loader 4.1.1, runs on this one too") != std::string::npos);
     CHECK(Find(l, "wrong")->state == S::NotLoaded && Find(l, "wrong")->note.find("123456789abc") != std::string::npos);
     CHECK(Find(l, "needy")->state == S::NotLoaded && Find(l, "needy")->note.find("absent") != std::string::npos);
     CHECK(Find(l, "broken")->state == S::NotLoaded && Find(l, "bad.zip")->state == S::NotLoaded);
     CHECK(Find(l, "switched")->state == S::Off && Find(l, "parked")->state == S::Off && Find(l, "backup.zip") == nullptr && Find(l, "backup")->state == S::Off);
     CHECK(l.front().state == S::NotLoaded && l.back().state == S::Off);
-    CHECK(g_text.find("mods: 4 loaded, 0 with the game's own mods, 10 not loaded, 4 turned off\n") != std::string::npos);
+    CHECK(g_text.find("mods: 6 loaded, 0 with the game's own mods, 12 not loaded, 4 turned off\n") != std::string::npos);
     CHECK(Find(l, "OldMod")->state == S::NotLoaded && Find(l, "OldMod")->note == "Unzipped too deep: move the folder OldMod/OldMod up into mods");
     CHECK(Find(l, "wrap/good")->state == S::NotLoaded && Find(l, "wrap/good")->note.rfind("Second copy", 0) == 0);
     CHECK(Find(l, "inner")->state == S::Off && Find(l, "inner")->name == "Inner");
@@ -149,7 +156,7 @@ static int Run(const fs::path& root, const char* picture) {
     CHECK(Find(l, "gr\xC3\xB6\xC3\x9F" "e")->state == S::Loaded && Find(l, "gr\xC3\xB6\xC3\x9F" "e")->name == "Gr\xC3\xB6\xC3\x9F" "e");
     mods::NotLoaded(m / "dll", "x.dll did not load (Windows error 193)");
     l = mods::List();
-    CHECK(Find(l, "dll")->state == S::NotLoaded && !l[10].note.empty() && l[11].state == S::Loaded);
+    CHECK(Find(l, "dll")->state == S::NotLoaded && !l[12].note.empty() && l[13].state == S::Loaded);
     // ---- the button and the sheet
     g_ctx = ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();

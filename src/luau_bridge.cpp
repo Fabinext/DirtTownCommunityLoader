@@ -334,6 +334,13 @@ void FindTerrain() {
         g_tf.hCheck = DispAfter(H, 0x80, "\x49\x83\xB9", 3); g_tf.hStore = DispAfter(H, 0x80, "\x49\x8D\x89", 3);
         g_tf.hCall = DispAfter(H, 0x80, "\x41\xFF\x91", 3);
     }
+    // 8bc760ee0dcf: the height function takes a point on a body, the machine in rax: cmp [rax + check], 0; lea rcx,
+    // [rax + store]; vzeroupper; call [rax + call]. What it calls is the same: (storage, &x, &z) -> height
+    static const std::uint8_t h2[] = { 0x48, 0x83, 0xEC, 0x48, 0xC5, 0xF0, 0x57, 0xC9, 0x48, 0x8B, 0x41, 0x08, 0x48, 0x63, 0xD2 };
+    if (!H && (H = FindBytes(h2, sizeof h2))) {
+        g_tf.hCheck = DispAfter(H, 0xC4, "\x48\x83\xB8", 3); g_tf.hStore = DispAfter(H, 0xC4, "\x48\x8D\x88", 3);
+        g_tf.hCall = DispAfter(H, 0xC4, "\xC5\xF8\x77\xFF\x90", 5);
+    }
     if (M) {
         std::uint32_t after = 0;
         g_tf.idCheck = DispAfter(M, 0x90, "\x49\x83\xB9", 3); g_tf.idStore = DispAfter(M, 0x90, "\x49\x8D\x91", 3);
@@ -659,7 +666,9 @@ int WorldMachines(void* L) {
 // site+g_jobs.state (0xA0 each: done byte +0, progress float +4). Found from the mission's own log lines.
 struct JobFields { std::uint32_t tasks = 0, state = 0; } g_jobs;
 static bool NearAdd1E0(std::uint32_t i) {
-    for (std::uint32_t k = i - 20; k < i; k++) if (!memcmp(g_ib + k, "\x48\x05\xE0\x01\x00\x00", 6)) return true;
+    for (std::uint32_t k = i - 20; k < i; k++)            // add rax, 0x1E0 (8bc760ee0dcf: add rdx)
+        if (!memcmp(g_ib + k, "\x48\x05\xE0\x01\x00\x00", 6) ||
+            (ml::SiteCountList() && !memcmp(g_ib + k, "\x48\x81\xC2\xE0\x01\x00\x00", 7))) return true;
     return false;
 }
 void FindJobs() {
@@ -694,19 +703,26 @@ bool ReadTask(std::uintptr_t t, std::uintptr_t st, TaskRead* r) {
 // world.complete_job(name): the task marked done through the game's own claim step (the host's "done by player's
 // crew", found from its log line): (site, player, vector of { u32 task, u8 done, float amount })
 std::uint32_t g_claimFn = 0, g_doneRecs = 0;
+// one of the site's lists: how many of `size` bytes each, the first at *first ({begin, end}; {data, count} on 8bc760ee0dcf)
+std::uint64_t ListAt(std::uint32_t off, std::size_t size, std::uintptr_t* first) {
+    std::uintptr_t v[2] = {};
+    *first = 0;
+    if (!off || !ReadSite(off, v, sizeof v) || !v[0]) return 0;
+    const std::uint64_t n = ml::SiteCountList() ? v[1] : v[1] < v[0] || (v[1] - v[0]) % size ? 0 : (v[1] - v[0]) / size;
+    if (n > 4096) return 0;
+    *first = v[0];
+    return n;
+}
 int JobIndex(const char* want) {
-    std::uintptr_t tb = 0, te = 0;
-    if (!g_jobs.tasks || !ReadSite(g_jobs.tasks, &tb, 8) || !ReadSite(g_jobs.tasks + 8, &te, 8) || te < tb) return -1;
+    std::uintptr_t tb = 0;
     static TaskRead r;
-    for (int i = 0, n = (int)((te - tb) / 0x1E0); i < n && i < 256; i++)
+    for (int i = 0, n = (int)ListAt(g_jobs.tasks, 0x1E0, &tb); i < n && i < 256; i++)
         if (ReadTask(tb + (std::uintptr_t)i * 0x1E0, 0, &r) && !strcmp(r.name, want)) return i;
     return -1;
 }
 int WorldJobs(void* L) {
-    std::uintptr_t tb = 0, te = 0, sb = 0, se = 0;
-    if (!g_jobs.tasks || !ReadSite(g_jobs.tasks, &tb, 8) || !ReadSite(g_jobs.tasks + 8, &te, 8) || te < tb || (te - tb) % 0x1E0) { L_.createtable(L, 0, 0); return 1; }
-    if (g_jobs.state) { ReadSite(g_jobs.state, &sb, 8); ReadSite(g_jobs.state + 8, &se, 8); }
-    int n = (int)((te - tb) / 0x1E0), ns = se > sb ? (int)((se - sb) / 0xA0) : 0;
+    std::uintptr_t tb = 0, sb = 0;
+    int n = (int)ListAt(g_jobs.tasks, 0x1E0, &tb), ns = (int)ListAt(g_jobs.state, 0xA0, &sb);
     if (n > 256) n = 256;
     L_.createtable(L, n, 0);
     static TaskRead r;
@@ -714,8 +730,8 @@ int WorldJobs(void* L) {
         if (!ReadTask(tb + (std::uintptr_t)i * 0x1E0, i < ns ? sb + (std::uintptr_t)i * 0xA0 : 0, &r)) break;
         const char* name = r.name; const char* sheet = r.sheet; const char* mat = r.mat; float* a = r.a; bool done = r.done; float prog = r.prog;
         if (g_doneRecs) {                              // the game's done record: the tick it was done, -1 while open
-            std::uintptr_t rb = 0, re = 0; std::int32_t at = -1;
-            if (ReadSite(g_doneRecs, &rb, 8) && ReadSite(g_doneRecs + 8, &re, 8) && re > rb && (re - rb) / 0x14 > (std::uintptr_t)i) {
+            std::uintptr_t rb = 0; std::int32_t at = -1;
+            if (ListAt(g_doneRecs, 0x14, &rb) > (std::uint64_t)i) {
                 __try { at = *(std::int32_t*)(rb + (std::uintptr_t)i * 0x14); } __except (EXCEPTION_EXECUTE_HANDLER) {}
                 done = at >= 0;
             }
@@ -1560,13 +1576,15 @@ int CompleteNow(std::uintptr_t site, const char* name) {
     int i = JobIndex(name);
     if (!g_claimFn || !site || i < 0) return -1;
     struct Claim { std::uint32_t task; std::uint8_t done, pad[3]; float amount; } c = { (std::uint32_t)i, 1, {}, 0 };
-    struct { Claim* b; Claim* e; Claim* cap; } v = { &c, &c + 1, &c + 1 };
+    // the claims handed in: {begin, end, room to}; {data, count, room for} on 8bc760ee0dcf
+    const std::uintptr_t one = ml::SiteCountList() ? 1 : (std::uintptr_t)(&c + 1);
+    struct { Claim* b; std::uintptr_t e, cap; } v = { &c, one, one };
     __try { ((void (*)(std::uintptr_t, int, void*))(Base() + g_claimFn))(site, 0, &v); }
     __except (EXCEPTION_EXECUTE_HANDLER) { Log("luau: world.complete_job(\"%s\"): failed", name); return -1; }
     // a kind the game measures from the ground refuses a claim: its done record (tick, done) written as the claim
     // step writes it, when still empty
-    std::uintptr_t rb = 0, re = 0; std::int32_t tick = 0;
-    if (g_doneRecs && ReadSite(g_doneRecs, &rb, 8) && ReadSite(g_doneRecs + 8, &re, 8) && (re - rb) / 0x14 > (std::uintptr_t)i && ReadSite(g_sf.tick, &tick, 4)) {
+    std::uintptr_t rb = 0; std::int32_t tick = 0;
+    if (ListAt(g_doneRecs, 0x14, &rb) > (std::uint64_t)i && ReadSite(g_sf.tick, &tick, 4)) {
         __try {
             std::uintptr_t r = rb + (std::uintptr_t)i * 0x14;
             if (*(std::int32_t*)r < 0) { *(std::int32_t*)r = tick; *(std::uint8_t*)(r + 4) = 1; *(std::uint64_t*)(r + 8) = 0; }
@@ -1714,16 +1732,15 @@ bool Init(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api) {
                 if (g_ib[i] == 0x48 && g_ib[i + 1] == 0x2B && g_ib[i + 2] == 0x81 && !memcmp(g_ib + i + 9, "\xCD\xCC\xCC\xCC\xCC\xCC\xCC\xCC", 8)) {
                     memcpy(&g_doneRecs, g_ib + i + 3, 4); break;
                 }
+            // 8bc760ee0dcf compares the two counts: mov rax, [rcx + tasks + 8]; cmp [rcx + records + 8], rax
+            for (std::uint32_t i = b; i + 14 < e && ml::SiteCountList() && !g_doneRecs && g_jobs.tasks; i++) {
+                std::uint32_t t, r; memcpy(&t, g_ib + i + 3, 4); memcpy(&r, g_ib + i + 10, 4);
+                if (!memcmp(g_ib + i, "\x48\x8B\x81", 3) && t == g_jobs.tasks + 8 && !memcmp(g_ib + i + 7, "\x48\x39\x81", 3)) g_doneRecs = r - 8;
+            }
         }
         Log("luau: world.complete_job: game+0x%X, done records site+0x%X%s", g_claimFn, g_doneRecs, g_claimFn ? "" : " (not found: off)");
     }
     Log("luau: world.jobs: tasks at site+0x%X, state at site+0x%X%s", g_jobs.tasks, g_jobs.state, g_jobs.tasks ? "" : " (not found: world.jobs is empty)");
-    // public 8bc760ee0dcf: the task list is {data, count} and the claim reads a count too; the job calls are not ported
-    // to that form yet, so they are off there (an end pointer passed as a count would walk far past the record)
-    if (ml::SiteCountList() && (g_jobs.tasks || g_claimFn)) {
-        g_jobs.tasks = g_jobs.state = 0; g_claimFn = g_doneRecs = 0;
-        Log("luau: world.jobs and world.complete_job off on this build (the site's lists are {data, count})");
-    }
     {   // the game's machine removal: the function with "remove: %s%s at tick"
         std::uint32_t l = LeaOfPrefix("remove: %s%s at tick"), b = 0, e = 0;
         if (l && FuncOf(l, &b, &e)) g_removeFn = b;

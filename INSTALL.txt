@@ -1,4 +1,4 @@
-Dirt Town Community Loader 4.0.11 | Windows x64
+Dirt Town Community Loader 4.0.12 | Windows x64
 
 A community-maintained mod loader for Dirt Town, based on the Dirt Town
 Mod Loader by veilednet (MIT License, see licenses). It is not made or

@@ -52,6 +52,10 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                 assert 'catalog yes with' in log and 'send back yes, owned list yes' in log, log
             if name in ('script','all'):
                 assert 'luau: world.info: 10 of 10' in log, log
+                if 'Dirt Town 0.2.0 8bc760ee0dcf' in log:
+                    assert 'height at machine+0x2098, material at +0x2990, names at +0x2970' in log and 'terrain is off' not in log, log
+                    assert 'world.complete_job: game+0xE7E1A0, done records site+0x2508' in log, log
+                    assert 'world.jobs: tasks at site+0x5F38, state at site+0x16818' in log, log
                 if 'Dirt Town 0.2.0 2d4db417ddf2' in log:
                     assert 'simulators site+0x156F8, spawn beside game+0xD558A0' in log, log
                     assert 'get cell +0x8ECBF0, set cell +0x906630, grid fields +0x0' in log, log
