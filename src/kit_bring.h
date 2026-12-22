@@ -2,6 +2,8 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 // the flags an order goes with (seated or on foot), as the kit's F6 menu sent it
 extern "C" std::uint32_t KitBeforeOrder(std::uintptr_t site, const char* row, std::uint32_t flags);  // -> flags to order with
@@ -53,5 +55,24 @@ void Claim(std::uintptr_t site, std::uint64_t from, std::uint64_t to);
 bool ClaimRow(std::uintptr_t site, const char* row); // one of this row on the site (delivered_row first): false = none
 // yours of this row on the site sent back, then the row no longer yours (off the board); out says what happened
 bool Remove(std::uintptr_t site, const char* row, char* out, std::size_t n);
+// what the game keeps of the player's machines, for the F10 sheet's "In this save" (the host's game only):
+// OnSite: spawned and standing there (SavedOnSite: this build can tell and take out one of them); Depot: a mod's row that
+// is yours with none of it out there; Missing: of a mod that is not loaded: a machine the save keeps for when the mod is
+// back (kept), or only its name in your list. What is yours the game keeps per profile (owned.toml), for every map.
+struct Saved {
+    enum Group { OnSite, Depot, Missing } group = OnSite;
+    bool kept = false;
+    std::uint64_t at = 0;                                 // OnSite: the machine's number; kept: the record's
+    std::uintptr_t machine = 0;                           // OnSite: the machine, to see it is still the same one
+    std::string name, row, display, mod;                  // its name on the site, its catalog row (item), for people
+    int parts = 0;                                        // kept: what hangs on it and goes with it
+    double away = -1;                                     // OnSite: metres from you (-1 not known)
+};
+bool SavedList(std::uintptr_t site, std::vector<Saved>& out);   // false: this cannot tell (another build, a guest)
+bool SavedOnSite();
+// what comes with deleting it, for the question before: the bucket on it, the game's recovery fee ("" nothing)
+void SavedAsk(std::uintptr_t site, const Saved& what, char* out, std::size_t n);
+// takes it out for good (the game's next save has it no more); out says what happened
+bool SavedRemove(std::uintptr_t site, const Saved& what, char* out, std::size_t n);
 int MoveTo(std::uintptr_t site, const char* name, float x, float z, float yawDeg);   // world.move (luau)
 }

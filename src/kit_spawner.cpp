@@ -153,22 +153,37 @@ void Sub(const char* title) {                                  // small caps hea
 }
 
 // text wrapped at spaces only (ImGui's own wrap can split the last word, "your" / "s", at the paper's edge)
-void WordWrap(const char* t, float width) {
+std::vector<std::string> WrapLines(const char* t, float width) {
+    std::vector<std::string> lines;
     std::string line;
     const char* p = t;
     while (*p) {
         const char* e = p; while (*e && *e != ' ') e++;
         std::string word(p, e);
         std::string tryLine = line.empty() ? word : line + " " + word;
-        if (!line.empty() && ImGui::CalcTextSize(tryLine.c_str()).x > width) { ImGui::TextUnformatted(line.c_str()); line = word; }
+        if (!line.empty() && ImGui::CalcTextSize(tryLine.c_str()).x > width) { lines.push_back(line); line = word; }
         else line = tryLine;
         p = *e ? e + 1 : e;
     }
-    if (!line.empty()) ImGui::TextUnformatted(line.c_str());
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+void WordWrap(const char* t, float width) { for (auto& l : WrapLines(t, width)) ImGui::TextUnformatted(l.c_str()); }
+
+// text cut to a width, with ".." at the end
+std::string Fit(const std::string& t, float width) {
+    if (ImGui::CalcTextSize(t.c_str()).x <= width) return t;
+    std::string s = t;
+    while (!s.empty()) {
+        do s.pop_back(); while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80);   // a whole UTF-8 letter
+        if (!s.empty() && (unsigned char)s.back() >= 0xC0) s.pop_back();
+        if (ImGui::CalcTextSize((s + "..").c_str()).x <= width) break;
+    }
+    return s + "..";
 }
 
 // ---- the sheet
-const char* const kTabs[] = { "Machines", "Attachments", "Trailers" };
+const char* const kTabs[] = { "Machines", "Attachments", "Trailers", "In this save" };
 const uint64_t kTabType[] = { 0x100, 0x101, 0x102 };
 // The station classifies a trailer with its own control seat as a vehicle.
 // Only group it on the F10 sheet. Ordering still uses the original Row::type.
@@ -472,6 +487,126 @@ void SelfTestPoll(std::uintptr_t site) {
     SelfTestStart(site, buf);
 }
 
+// ---- the fourth tab, "In this save": what the game keeps of the player's machines, a card each, and Delete with a
+// question before it
+using kit::bring::Saved;
+bool (*g_savedList)(std::uintptr_t, std::vector<Saved>&) = kit::bring::SavedList;                    // (the tests put their own)
+bool (*g_savedRemove)(std::uintptr_t, const Saved&, char*, std::size_t) = kit::bring::SavedRemove;
+void (*g_savedAsk)(std::uintptr_t, const Saved&, char*, std::size_t) = kit::bring::SavedAsk;
+std::vector<Saved> g_saved;
+char g_askMore[192];                                      // what goes with it, what it costs
+bool g_savedOk = false, g_asking = false;
+Saved g_ask;                                              // the card that asks, while g_asking
+ULONGLONG g_savedAt = 0, g_askAt = 0;
+int g_savedFrame = -2;
+bool SameSaved(const Saved& a, const Saved& b) {
+    return a.group == b.group && a.kept == b.kept && a.at == b.at && a.machine == b.machine && a.name == b.name && a.row == b.row;
+}
+std::string SavedLine(const Saved& s) {
+    char t[256];
+    if (s.group == Saved::OnSite) {
+        std::string l = s.name == s.row ? "" : s.name;
+        if (s.away >= 0) { snprintf(t, sizeof t, "%s%.0f m from you", l.empty() ? "" : " \xC2\xB7 ", s.away); l += t; }
+        return l.empty() ? "Standing on the site" : l;
+    }
+    if (s.group == Saved::Depot) return "Yours on every map. The station can bring it out.";
+    if (!s.kept) return "Only its name is in your list. Its mod is missing or turned off.";
+    snprintf(t, sizeof t, s.mod.empty() ? "Its mod is not loaded.%s" : "Its mod %s is not loaded.", s.mod.empty() ? "" : s.mod.c_str());
+    std::string l = t;
+    if (s.parts) { snprintf(t, sizeof t, s.parts == 1 ? " %d part goes with it." : " %d parts go with it.", s.parts); l += t; }
+    return l;
+}
+std::string AskLine(const Saved& s) {
+    if (s.group == Saved::OnSite) return std::string("Delete this one? ") + g_askMore;
+    if (s.kept) return "Delete it for good? It does not come back with the mod.";
+    return "Take it off your list? Another map that still has it can bring it back.";
+}
+// 1: Delete was pressed, 2: yes, 3: keep it
+int SaveCard(const Saved& s, bool ask) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float k = g_k, full = std::floor(ImGui::GetContentRegionAvail().x - 6 * k), in = 16 * k, bh = std::floor(24 * k), rh = std::floor(34 * k);
+    const ImVec2 at = ImGui::GetCursorScreenPos(), p(std::floor(at.x), std::floor(at.y));
+    const bool missing = s.group == Saved::Missing;
+    std::vector<std::string> lines; float lh;
+    { Font f(fLabel, kSmall); lines = WrapLines((ask ? AskLine(s) : SavedLine(s)).c_str(), full - in - 12 * k); lh = ImGui::GetTextLineHeight() + 1 * k; }
+    const float h = std::floor(rh + lines.size() * lh + 7 * k);
+    const ImVec2 b(p.x + full, p.y + h);
+    dl->AddRectFilled(p, b, ask ? kRed : kRule);
+    dl->AddRectFilled(ImVec2(p.x + Px(1), p.y + Px(1)), ImVec2(b.x - Px(1), b.y - Px(1)), ask || missing ? IM_COL32(243, 217, 180, 255) : IM_COL32(246, 236, 199, 255));
+    dl->AddRectFilled(p, ImVec2(p.x + Px(6), b.y), ask || missing ? kRed : s.group == Saved::Depot ? IM_COL32(163, 148, 104, 255) : IM_COL32(59, 109, 17, 255));
+    int pressed = 0;
+    float right = b.x - 8 * k;
+    const float y = p.y + std::floor((rh - bh) * 0.5f);
+    auto button = [&](const char* text, bool inked) {
+        const float w = ButtonW(text, kCaps * 0.88f);
+        right -= w;
+        ImGui::SetCursorScreenPos(ImVec2(std::floor(right), y));
+        const bool hit = Button(text, ImVec2(w, 0), inked, kCaps * 0.88f, bh);
+        right -= 6 * k;
+        return hit;
+    };
+    if (ask) { if (button("Keep", false)) pressed = 3; if (button("Yes, delete", true)) pressed = 2; }
+    else if (button("Delete", false)) pressed = 1;
+    {
+        Font f(fBold, kLabel);
+        const std::string n = Fit(s.display, right - p.x - in);
+        dl->AddText(ImVec2(p.x + in, p.y + std::floor((rh - ImGui::GetTextLineHeight()) * 0.5f)), kInk, n.c_str());
+    }
+    {
+        Font f(fLabel, kSmall);
+        float ty = p.y + rh - 2 * k;
+        for (auto& l : lines) { dl->AddText(ImVec2(p.x + in, ty), ask ? IM_COL32(142, 42, 26, 255) : kMuted, l.c_str()); ty += lh; }
+    }
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy(ImVec2(full, h));
+    return pressed;
+}
+void SavePage(std::uintptr_t site, float footer) {
+    const float k = g_k;
+    const ULONGLONG now = GetTickCount64();
+    const int frame = ImGui::GetFrameCount();
+    if (frame != g_savedFrame + 1) { g_savedAt = 0; g_asking = false; }        // just opened
+    g_savedFrame = frame;
+    if (!g_savedAt || now - g_savedAt >= 500) { g_savedOk = site && g_savedList(site, g_saved); g_savedAt = now; }
+    if (g_asking && now - g_askAt > 10000) g_asking = false;
+    ImGui::Dummy(ImVec2(0, 2 * k));
+    { Font f(fLabel, kSmall); ImGui::PushStyleColor(ImGuiCol_Text, kMuted); WordWrap(kit::bring::SavedOnSite() ? "Your spawned machines and what the game keeps of mod machines. Deleting is final once the game saves." :
+                       "What the game keeps of mod machines. Deleting is final once the game saves. For machines on the site use Remove in the other tabs.", ImGui::GetContentRegionAvail().x); ImGui::PopStyleColor(); }
+    ImGui::BeginChild("##saved", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    if (!site) Dim("Load a site first.");
+    else if (!g_savedOk) Dim(net::IsHost(site) ? "The game has not listed its machines yet, or this version is not supported." : "Only the host of the session can do this.");
+    else if (g_saved.empty()) Dim(kit::bring::SavedOnSite() ? "Nothing here: no spawned machine and nothing left over from a mod." : "Nothing here: nothing left over from a mod.");
+    else {
+        static const char* const heads[] = { "On the site", "In your depot", "Mod missing or off" };
+        const Saved* hit = nullptr; int did = 0, last = -1;
+        for (size_t i = 0; i < g_saved.size(); i++) {
+            const Saved& s = g_saved[i];
+            if (s.group != last) {
+                last = s.group;
+                char t[48]; snprintf(t, sizeof t, "%s \xC2\xB7 %d", heads[last], (int)std::count_if(g_saved.begin(), g_saved.end(), [&](const Saved& q) { return q.group == s.group; }));
+                Sub(t);
+            }
+            ImGui::PushID((int)i);
+            if (int r = SaveCard(s, g_asking && SameSaved(s, g_ask))) { hit = &s; did = r; }
+            ImGui::PopID();
+        }
+        if (did == 1) { g_ask = *hit; g_asking = true; g_askAt = now; g_askMore[0] = 0; g_savedAsk(site, g_ask, g_askMore, sizeof g_askMore); }
+        else if (did == 3) g_asking = false;
+        else if (did == 2) {
+            const Saved s = *hit;
+            char why[128] = "";
+            const bool ok = g_savedRemove(site, s, why, sizeof why);
+            snprintf(g_note, sizeof g_note, "%s: %s", s.display.c_str(), why);
+            g_noteAt = now;
+            Log("spawner: in this save: %s (%s): %s", s.display.c_str(), s.row.c_str(), why);
+            if (!ok) { snprintf(g_toast, sizeof g_toast, "%s: %s", s.display.c_str(), why); g_toastAt = g_toastLong = now; }
+            g_asking = false; g_savedAt = 0;
+        }
+        ImGui::Dummy(ImVec2(0, 4 * k));
+    }
+    ImGui::EndChild();
+}
+
 void Sheet(std::uintptr_t site) {
     static int lastSheetFrame = -2;
     if (g_light) g_catalog.Refresh(site, Log, ImGui::GetFrameCount() != lastSheetFrame + 1);
@@ -522,16 +657,21 @@ void Sheet(std::uintptr_t site) {
     Dim(site ? "IN A SITE" : "NOT IN A SITE \xC2\xB7 LOAD ONE TO ORDER");
     ImGui::Dummy(ImVec2(0, 3 * k));
 
-    // the tabs, equal widths across the sheet
+    // the tabs across the sheet, the same room around each name
     {
-        float gap = 5 * k, full = ImGui::GetContentRegionAvail().x, bw = std::floor((full - gap * 2) / 3);
-        for (int i = 0; i < 3; i++) {
+        float gap = 5 * k, full = ImGui::GetContentRegionAvail().x, left = full - gap * 3;
+        for (auto* t : kTabs) left -= ButtonW(t);
+        const float more = std::floor(left / 4), x0 = ImGui::GetCursorPosX();
+        for (int i = 0; i < 4; i++) {
             if (i) ImGui::SameLine(0, gap);
             ImGui::PushID(i);
-            if (Button(kTabs[i], ImVec2(i == 2 ? full - (bw + gap) * 2 : bw, 0), g_tab == i)) g_tab = i;
+            if (Button(kTabs[i], ImVec2(i == 3 ? full - (ImGui::GetCursorPosX() - x0) : ButtonW(kTabs[i]) + more, 0), g_tab == i)) g_tab = i;
             ImGui::PopID();
         }
     }
+    const float footer = 2 * ImGui::GetTextLineHeightWithSpacing() + 34 * k;
+    if (g_tab == 3) SavePage(site, footer);
+    else {
     // where it goes
     {
         ImGui::Dummy(ImVec2(0, 2 * k));
@@ -563,7 +703,6 @@ void Sheet(std::uintptr_t site) {
     }
 
     // the list
-    float footer = 2 * ImGui::GetTextLineHeightWithSpacing() + 34 * k;
     ImGui::Dummy(ImVec2(0, 2 * k));
     ImGui::BeginChild("##rows", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     {
@@ -639,6 +778,7 @@ void Sheet(std::uintptr_t site) {
         ImGui::Dummy(ImVec2(0, 4 * k));
     }
     ImGui::EndChild();
+    }
 
     // what just happened, the pencil rule and the small print
     {
@@ -816,16 +956,54 @@ ImGuiStyle g_menuStyle;                                   // the game's style an
 float g_menuK = 1.0f;
 ImGuiErrorRecoveryState g_menuStacks;
 
-// text cut to a width, with ".." at the end
-std::string Fit(const std::string& t, float width) {
-    if (ImGui::CalcTextSize(t.c_str()).x <= width) return t;
-    std::string s = t;
-    while (!s.empty()) {
-        do s.pop_back(); while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80);   // a whole UTF-8 letter
-        if (!s.empty() && (unsigned char)s.back() >= 0xC0) s.pop_back();
-        if (ImGui::CalcTextSize((s + "..").c_str()).x <= width) break;
+// one mod on its own card: the edge on the left and the word on the right tell its state, a reason stands under the name
+void ModCard(ImDrawList* dl, const mods::Info& m) {
+    struct Look { const char* word; ImU32 mark, back, ink, note; };
+    static const Look looks[] = {                             // in the order of mods::State
+        { "LOADED",     IM_COL32(59, 109, 17, 255),   IM_COL32(246, 236, 199, 255), kInk, kMuted },
+        { "GAME MOD",   IM_COL32(47, 95, 134, 255),   IM_COL32(246, 236, 199, 255), kInk, kMuted },
+        { "NOT LOADED", kRed,                         IM_COL32(243, 217, 180, 255), kInk, IM_COL32(142, 42, 26, 255) },
+        { "OFF",        IM_COL32(163, 148, 104, 255), IM_COL32(230, 214, 156, 255), IM_COL32(98, 85, 47, 255), IM_COL32(98, 85, 47, 255) } };
+    const Look& s = looks[(int)m.state];
+    const char* note = m.note.empty() && m.state == mods::State::ModsPage ?
+        "The game loads this one itself. Turn it on or off under MODS in the main menu." : m.note.c_str();
+    const float k = g_k, full = std::floor(ImGui::GetContentRegionAvail().x - 6 * k), in = 18 * k, rh = std::floor(34 * k);
+    const ImVec2 at = ImGui::GetCursorScreenPos(), p(std::floor(at.x), std::floor(at.y));   // whole pixels: thin lines stay whole
+    std::vector<std::string> lines; float lh;
+    { Font f(fLabel, kSmall); lines = WrapLines(note, full - in - 12 * k); lh = ImGui::GetTextLineHeight() + 1 * k; }
+    const float h = std::floor(rh + (lines.empty() ? 0 : lines.size() * lh + 7 * k));
+    const ImVec2 b(p.x + full, p.y + h);
+    dl->AddRectFilled(p, b, kRule);
+    dl->AddRectFilled(ImVec2(p.x + Px(1), p.y + Px(1)), ImVec2(b.x - Px(1), b.y - Px(1)), s.back);
+    dl->AddRectFilled(p, ImVec2(p.x + Px(6), b.y), s.mark);
+    float right = b.x - 10 * k;
+    {
+        Font f(fBold, kCaps * 0.8f);
+        const ImVec2 ts = ImGui::CalcTextSize(s.word);
+        const ImVec2 q(right - ts.x - 12 * k, p.y + std::floor((rh - ts.y - 6 * k) * 0.5f)), r(right, q.y + ts.y + 6 * k);
+        const bool off = m.state == mods::State::Off;
+        if (off) Frame(dl, q, r, Px(1.4f), s.ink); else dl->AddRectFilled(q, r, s.mark);
+        dl->AddText(ImVec2(q.x + 6 * k, q.y + 3 * k), off ? s.ink : kPaperTop, s.word);
+        right = q.x - 10 * k;
     }
-    return s + "..";
+    if (!m.version.empty()) {
+        Font f(fMono, kMono * 0.9f);
+        const std::string v = Fit(m.version, 150 * k);
+        const ImVec2 ts = ImGui::CalcTextSize(v.c_str());
+        dl->AddText(ImVec2(right - ts.x, p.y + std::floor((rh - ts.y) * 0.5f)), s.ink, v.c_str());
+        right -= ts.x + 10 * k;
+    }
+    {
+        Font f(fBold, kLabel);
+        const std::string n = Fit(m.name, right - p.x - in);
+        dl->AddText(ImVec2(p.x + in, p.y + std::floor((rh - ImGui::GetTextLineHeight()) * 0.5f)), s.ink, n.c_str());
+    }
+    {
+        Font f(fLabel, kSmall);
+        float y = p.y + rh - 2 * k;
+        for (auto& l : lines) { dl->AddText(ImVec2(p.x + in, y), s.note, l.c_str()); y += lh; }
+    }
+    ImGui::Dummy(ImVec2(full, h));
 }
 
 void ModSheet(const std::vector<mods::Info>& list) {
@@ -876,52 +1054,13 @@ void ModSheet(const std::vector<mods::Info>& list) {
     ImGui::BeginChild("##mods", ImVec2(0, -34 * k), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
     ImDrawList* cl = ImGui::GetWindowDrawList();
     if (list.empty()) Dim("The mods folder next to dirttown.exe is empty.");
-    for (size_t i = 0; i < list.size(); i++) {
-        const mods::Info& m = list[i];
-        ImGui::PushID((int)i);
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        const float full = ImGui::GetContentRegionAvail().x - 4 * k, rh = RowH();
-        const bool dim = m.state == mods::State::Off, red = m.state == mods::State::NotLoaded;
-        const char* word = red ? "NOT LOADED" : dim ? "OFF" : m.state == mods::State::ModsPage ? "MODS PAGE" : "LOADED";
-        float right = p.x + full;
-        {
-            Font f(fBold, kCaps * 0.8f);
-            const ImVec2 ts = ImGui::CalcTextSize(word);
-            const ImVec2 q(right - ts.x - 12 * k, p.y + std::floor((rh - ts.y - 6 * k) * 0.5f)), r(right, q.y + ts.y + 6 * k);
-            if (dim) Frame(cl, q, r, Px(1.4f), kMuted); else cl->AddRectFilled(q, r, red ? kRed : Col(kInk, 0.85f));
-            cl->AddText(ImVec2(q.x + 6 * k, q.y + 3 * k), dim ? kMuted : kPaper, word);
-            right = q.x - 10 * k;
-        }
-        if (!m.version.empty()) {
-            Font f(fMono, kMono * 0.9f);
-            const std::string v = Fit(m.version, 150 * k);
-            const ImVec2 ts = ImGui::CalcTextSize(v.c_str());
-            cl->AddText(ImVec2(right - ts.x, p.y + std::floor((rh - ts.y) * 0.5f)), dim ? kMuted : kInk, v.c_str());
-            right -= ts.x + 10 * k;
-        }
-        {
-            Font f(fLabel, kLabel);
-            const std::string n = Fit(m.name, right - p.x - 20 * k);
-            const ImVec2 ts = ImGui::CalcTextSize(n.c_str());
-            cl->AddText(ImVec2(p.x, p.y + std::floor((rh - ts.y) * 0.5f)), dim ? kMuted : kInk, n.c_str());
-            Leader(cl, p.x + ts.x + 10 * k, right, p.y + rh * 0.62f, dim ? 0.3f : 0.55f);
-        }
-        ImGui::Dummy(ImVec2(full, rh - ImGui::GetStyle().ItemSpacing.y));
-        if (!m.note.empty()) {
-            Font f(fLabel, kSmall);
-            ImGui::PushStyleColor(ImGuiCol_Text, red ? kRed : kMuted);
-            WordWrap(m.note.c_str(), full);
-            ImGui::PopStyleColor();
-            ImGui::Dummy(ImVec2(0, 2 * k));
-        }
-        ImGui::PopID();
-    }
+    for (auto& m : list) ModCard(cl, m);
     ImGui::EndChild();
     {
         const ImVec2 p = ImGui::GetCursorScreenPos(); const float full = ImGui::GetContentRegionAvail().x;
         dl->AddRectFilled(ImVec2(p.x, p.y + 2 * k), ImVec2(p.x + full, p.y + 2 * k + Px(1)), kRule);
         ImGui::Dummy(ImVec2(full, 4 * k));
-        Dim("Mods from the mods folder. Workshop machines are on the game's MODS page.");
+        Dim("Mods from the mods folder. Workshop machines: see MODS in the main menu.");
     }
     ImGui::End();
 }

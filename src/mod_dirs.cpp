@@ -459,7 +459,7 @@ void AddInfo(const std::string& id, const fs::path& dir, State state, const std:
 }
 void SortInfo() {
     std::lock_guard<std::mutex> lk(g_listMx);
-    auto rank = [](State s) { return s == State::Off ? 2 : s == State::NotLoaded ? 1 : 0; };
+    auto rank = [](State s) { return s == State::Off ? 2 : s == State::NotLoaded ? 0 : 1; };
     std::stable_sort(g_list.begin(), g_list.end(), [&](const Info& a, const Info& b) {
         return rank(a.state) != rank(b.state) ? rank(a.state) < rank(b.state) : Lower(a.name) < Lower(b.name); });
 }

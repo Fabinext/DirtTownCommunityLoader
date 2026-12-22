@@ -4,6 +4,8 @@
 
 **Do players need the SDK?** No. The player ZIP contains the runtime. Authors can use the offline tools separately.
 
+**How do I get a machine out of my save for good?** Open F10 in the site and pick the tab **In this save**. Delete the entry, then let the game save. Entries under *Mod missing or off* are what the game keeps in case the mod comes back, so only delete them when you are done with that mod. Your depot is shared by all maps, so a map that still has the machine can put its name back. Only the host can do this in a session. Keep a copy of a save you care about.
+
 **Can I keep F10 without developer mode?** Yes. Set `spawner = true` and restart. It also works independently of extended Luau.
 
 **Does removing the DLL undo copies in profiles?** Copies can remain. Follow the [rollback instructions](../INSTALL.txt).

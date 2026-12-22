@@ -231,6 +231,12 @@ const Staging3 kStaging3[] = {
     { &kB6b1, 0x160F8, 0x1CFCE40, 0xD79A9A, "498d8db0110100e8aacffbff", 0xD36A50 },
     { &kN8bc, 0x163B8, 0x1CFA9F0, 0xD54E7A, "498d8d70140100e80a1bfbff", 0xD06990 },
 };
+// What only 8bc760ee0dcf has here: the send-back of one machine by its number (the board's, which the row's send-back
+// calls), the spawned machines (a map by number; the check answers "spawned and here"), and the records of machines
+// whose mod is not loaded, which the load keeps and every save writes again: {data, count, capacity} of 0x3E8 bytes.
+// coupled: the bucket or box on a machine, which its send-back takes along (-1 none); fee: what the send-back costs.
+struct SaveSide { const Build* b; uint32_t sendOne, spawned, coupled, fee, kept, drop, copy, append, write; };
+const SaveSide kSaveSide = { &kN8bc, 0x10BF3A0, 0x109CAF0, 0xD51C10, 0xD5A7B0, 0x2C08, 0x1BBA460, 0x1BB9C30, 0x10CACB0, 0x10DDB30 };
 const Staging3* S3Of(const Build* b) { for (auto& s : kStaging3) if (s.b == b) return &s; return nullptr; }
 const Build* B = &kD688;
 uint8_t* g_ib = nullptr;
@@ -1035,7 +1041,228 @@ void RemoveCheckBody(uintptr_t s) {
     ml::Toast(t);
     Log("kit: %s stayed on the site after Remove: the game keeps the site's own machines (only no longer yours)", g_rm.row.c_str());
 }
+// ---- what the save holds (the F10 sheet's "In this save")
+using SendOneFn = int (*)(uintptr_t site, int machine, void* why);
+using SpawnedFn = bool (*)(uintptr_t site, uint64_t machine);
+using RowOfFn = const GStr* (*)(uintptr_t site, uint64_t machine);
+using CoupledFn = int (*)(uintptr_t site, uint64_t machine);
+using FeeFn = double (*)(uintptr_t site, uint64_t machine, bool nearPlayer);
+RowOfFn RowOfGame = nullptr; CoupledFn Coupled = nullptr; FeeFn Fee = nullptr;
+using RecordFn = void (*)(uintptr_t record);
+using CopyFn = void (*)(uintptr_t to, uintptr_t from);
+SendOneFn SendOne = nullptr; SpawnedFn Spawned = nullptr; RecordFn DropRecord = nullptr; CopyFn CopyRecord = nullptr;
+constexpr uint64_t kRecord = 0x3E8, kMaxKept = 4096;
+std::string Str(uintptr_t at) { GStr g = At<GStr>(at); return g.p && g.n < 256 ? std::string(g.p, (size_t)g.n) : std::string(); }
+struct KeptList { uintptr_t data = 0; uint64_t count = 0; };
+KeptList Kept(uintptr_t s) {
+    KeptList k;
+    if (!DropRecord || !CopyRecord) return k;
+    const uint64_t n = At<uint64_t>(s + kSaveSide.kept + 8), cap = At<uint64_t>(s + kSaveSide.kept + 0x10);
+    k.data = At<uintptr_t>(s + kSaveSide.kept);
+    k.count = k.data && n <= cap && n <= kMaxKept ? n : 0;
+    return k;
+}
+// A record with an item is a machine of its own; those right behind it without one hang on it (a hook truck's body), as
+// the game's load reads them. One marked at +0xA0 stands alone, with or without an item.
+bool KeptAlone(uintptr_t r) { return At<uint8_t>(r + 0xA0) != 0; }
+uint64_t KeptGroup(const KeptList& k, uint64_t i) {        // how many records from i on belong together
+    uint64_t n = 1;
+    const uintptr_t r = k.data + i * kRecord;
+    if (KeptAlone(r) || !At<uint64_t>(r + 0x28)) return n;
+    while (i + n < k.count && !KeptAlone(r + n * kRecord) && !At<uint64_t>(r + n * kRecord + 0x28)) n++;
+    return n;
+}
+// n records out, those behind them moved up one by one: a short text points into its own record, so never a memmove
+void DropKept(uintptr_t s, const KeptList& k, uint64_t i, uint64_t n) {
+    for (uint64_t j = i; j + n < k.count; j++) {
+        DropRecord(k.data + j * kRecord);
+        CopyRecord(k.data + j * kRecord, k.data + (j + n) * kRecord);
+    }
+    for (uint64_t j = k.count - n; j < k.count; j++) DropRecord(k.data + j * kRecord);
+    *(uint64_t*)(s + kSaveSide.kept + 8) = k.count - n;
+}
+// the names in the site's owned set (a libstdc++ set: +8 the head {colour, root, first, last}, +0x28 how many)
+std::vector<std::string> OwnedNames(uintptr_t s) {
+    std::vector<std::string> v;
+    const uintptr_t head = s + B->owned + 8;
+    const uint64_t count = At<uint64_t>(s + B->owned + 0x28);
+    if (count > 0x10000) return v;
+    for (uintptr_t n = At<uintptr_t>(head + 0x10); n && n != head && v.size() < count; ) {
+        v.push_back(Str(n + 0x20));
+        if (uintptr_t r = At<uintptr_t>(n + 0x18)) { while (uintptr_t l = At<uintptr_t>(r + 0x10)) r = l; n = r; }
+        else {
+            uintptr_t up = At<uintptr_t>(n + 8);
+            while (up != head && n == At<uintptr_t>(up + 0x18)) { n = up; up = At<uintptr_t>(up + 8); }
+            n = up;
+        }
+    }
+    return v;
+}
+struct CatRow { std::string id, display; bool stock; };
+std::vector<CatRow> CatalogRows() {
+    std::vector<CatRow> v;
+    const uint8_t* rows = nullptr; uint32_t stock = 0;
+    const uint32_t c = kit::bring::Catalog(&rows, &stock);
+    for (uint32_t i = 0; rows && i < c; i++) {
+        const char *id = *(const char* const*)(rows + i * 0x20), *d = *(const char* const*)(rows + i * 0x20 + 8);
+        if (id && *id) v.push_back({ id, d && *d ? d : id, i < stock });
+    }
+    return v;
+}
+const CatRow* RowOf(const std::vector<CatRow>& rows, std::string name) {   // a machine's catalog row by its name
+    if (name.compare(0, 10, "delivered_") == 0) name.erase(0, 10);
+    const CatRow* hit = nullptr;
+    for (auto& r : rows) if (IsRow(name, r.id) && (!hit || r.id.size() > hit->id.size())) hit = &r;
+    return hit;
+}
+// machine i's catalog row: a spawned one's as the game keeps it (its name alone can look like another row's)
+const CatRow* RowAt(const std::vector<CatRow>& rows, uintptr_t s, uint64_t i) {
+    if (!Mach(s, i)) return nullptr;
+    if (RowOfGame && Spawned && Spawned(s, i))
+        if (const GStr* g = RowOfGame(s, i)) {
+            const std::string id = Str((uintptr_t)g);
+            for (auto& r : rows) if (r.id == id) return &r;
+        }
+    return RowOf(rows, Name(Mach(s, i)));
+}
+// machine i is one the player may take out here: theirs or nobody's, and spawned (the ones a site starts with come back)
+bool Removable(uintptr_t s, uint64_t i) {
+    if (!SendOne || !Spawned) return false;               // only where the game takes out exactly that one
+    const uint8_t *st = At<uint8_t*>(s + B->state), *ow = At<uint8_t*>(s + B->owner);
+    if (!Mach(s, i) || !st || !ow || VEnd(s + B->state, st) <= st + i || VEnd(s + B->owner, ow) <= ow + i) return false;
+    const int me = At<int>(s + B->player) + 1;
+    return Spawned(s, i) && (!ow[i] || ow[i] == me);
+}
+bool SavedReady(uintptr_t s) { return SetFind && Unlink && StrDtor && FindMine && SendCheck && SendBackGame && net::IsHost(s); }
+bool SavedListBody(uintptr_t s, std::vector<kit::bring::Saved>& out) {
+    using S = kit::bring::Saved;
+    out.clear();
+    if (!SavedReady(s)) return false;
+    const auto rows = CatalogRows();
+    if (rows.empty()) return false;                       // without it every mod would look missing
+    Ref ref; const bool here = GetRef(s, ref);
+    std::vector<std::string> there;
+    for (uint64_t i = 0, c = Count(s); i < c; i++) {
+        const CatRow* r = RowAt(rows, s, i);
+        if (!r) continue;                                 // a person, a body on its truck: goes with it
+        there.push_back(r->id);                           // whoever's it is
+        if (!Removable(s, i)) continue;
+        S x; x.machine = Mach(s, i); x.name = Name(x.machine);
+        x.at = i; x.row = r->id; x.display = r->display;
+        alignas(32) double c4[4] = {};
+        if (here && SafeCentre(x.machine, c4)) x.away = std::hypot(c4[0] - ref.x, c4[2] - ref.z);
+        out.push_back(std::move(x));
+    }
+    const KeptList k = Kept(s);
+    std::vector<std::string> kept;
+    for (uint64_t i = 0, n; i < k.count; i += n) {
+        const uintptr_t r = k.data + i * kRecord;
+        n = KeptGroup(k, i);
+        S x; x.group = S::Missing; x.kept = true; x.at = i; x.parts = int(n - 1);
+        x.name = Str(r); x.row = Str(r + 0x20); x.display = Str(r + 0x60); x.mod = Str(r + 0x80);
+        if (x.mod.empty()) x.mod = Str(r + 0x40);
+        if (x.display.empty()) x.display = x.row.empty() ? x.name : x.row;
+        kept.push_back(x.row);
+        out.push_back(std::move(x));
+    }
+    for (auto& nm : OwnedNames(s)) {
+        if (nm.empty() || std::find(there.begin(), there.end(), nm) != there.end()) continue;
+        auto r = std::find_if(rows.begin(), rows.end(), [&](const CatRow& q) { return q.id == nm; });
+        if (r != rows.end() ? r->stock : std::find(kept.begin(), kept.end(), nm) != kept.end()) continue;
+        S x; x.group = r != rows.end() ? S::Depot : S::Missing; x.row = nm; x.display = r != rows.end() ? r->display : nm;
+        out.push_back(std::move(x));
+    }
+    std::stable_sort(out.begin(), out.end(), [](const S& a, const S& b) { return a.group < b.group; });
+    return true;
+}
+bool SavedRemoveBody(uintptr_t s, const kit::bring::Saved& w, char* out, size_t n) {
+    using S = kit::bring::Saved;
+    if (!SavedReady(s)) { snprintf(out, n, "only the host can do this"); return false; }
+    if (w.group == S::OnSite) {
+        if (Mach(s, w.at) != w.machine || !w.machine || Name(w.machine) != w.name || !Removable(s, w.at)) {
+            snprintf(out, n, "it is not there any more"); return false;
+        }
+        const int player = At<int>(s + B->player), i = (int)w.at;
+        Ref ref;
+        if (GetRef(s, ref) && ref.seated && ref.n == w.at) { snprintf(out, n, "get out of it first"); return false; }
+        // what is coupled to it goes along only when both are the same player's: seen before one of them changes hands
+        const int on = Coupled ? Coupled(s, w.at) : -1;
+        if (!Claim(s, w.at)) { snprintf(out, n, "it is not yours"); return false; }
+        if (on >= 0 && Removable(s, (uint64_t)on)) Claim(s, (uint64_t)on);
+        if (const char* why = SendCheck(s, player, i)) { snprintf(out, n, "not deleted: %s", why); return false; }
+        if (SendOne(s, i, nullptr) < 0) { snprintf(out, n, "the game would not take it off the site"); return false; }
+        if (Mach(s, w.at) == w.machine) { snprintf(out, n, "the game kept it on the site"); return false; }
+        // a mod's row is no longer yours when that was the last of it here, whoever's. The game's own rows stay yours: one
+        // may be bought, and the site's own machine of the row goes by the same entry
+        bool keep = false, mod = false;
+        const auto rows = CatalogRows();
+        for (auto& r : rows) mod |= r.id == w.row && !r.stock;
+        for (uint64_t j = 0, c = Count(s); j < c && !keep; j++) { const CatRow* r = RowAt(rows, s, j); keep = r && r->id == w.row; }
+        const bool gone = mod && !keep && Unown(s, w.row.c_str());
+        Log("kit: %s (%s) deleted from this save%s", w.name.c_str(), w.row.c_str(), gone ? ", the row is no longer yours" : "");
+    } else {
+        if (w.kept) {
+            const KeptList k = Kept(s);
+            const uintptr_t r = k.data + w.at * kRecord;
+            if (w.at >= k.count || Str(r) != w.name || Str(r + 0x20) != w.row || KeptGroup(k, w.at) != uint64_t(w.parts) + 1) {
+                snprintf(out, n, "it is not there any more"); return false;
+            }
+            DropKept(s, k, w.at, uint64_t(w.parts) + 1);
+            Log("kit: %s (%s of a mod that is not loaded) deleted from this save with %d parts, %llu records left", w.name.c_str(),
+                w.row.c_str(), w.parts, (unsigned long long)(k.count - w.parts - 1));
+            const KeptList left = Kept(s);
+            for (uint64_t j = 0; j < left.count; j++) if (Str(left.data + j * kRecord + 0x20) == w.row) { snprintf(out, n, "deleted from this save"); return true; }
+            const auto rows = CatalogRows();              // its name in your list too, unless the row is there after all
+            if (!w.row.empty() && !rows.empty() && std::none_of(rows.begin(), rows.end(), [&](const CatRow& q) { return q.id == w.row; }))
+                Unown(s, w.row.c_str());
+        } else {
+            if (!Unown(s, w.row.c_str())) { snprintf(out, n, "it is not there any more"); return false; }
+            Log("kit: %s deleted from this save (it was yours, not on the site)", w.row.c_str());
+        }
+    }
+    snprintf(out, n, "deleted from this save");
+    return true;
+}
+void SavedAskBody(uintptr_t s, const kit::bring::Saved& w, char* out, size_t n) {
+    if (w.group != kit::bring::Saved::OnSite || !w.machine || Mach(s, w.at) != w.machine) return;
+    std::string t;
+    const int on = Coupled ? Coupled(s, w.at) : -1;
+    if (on >= 0 && Mach(s, (uint64_t)on)) {
+        const auto rows = CatalogRows();
+        const CatRow* r = RowAt(rows, s, (uint64_t)on);
+        t = "With " + (r ? r->display : Name(Mach(s, (uint64_t)on))) + " on it";
+        t += r && IsOwned(s, r->id.c_str()) ? " (stays in your depot)." : ".";
+    }
+    for (auto& r : CatalogRows())                         // the game's own rows are not taken off your list
+        if (r.id == w.row && r.stock && IsOwned(s, w.row.c_str())) t += t.empty() ? "The station can still bring out a new one." : " The station can still bring out a new one.";
+    const double fee = Fee ? Fee(s, w.at, true) : 0;
+    if (fee > 0 && fee < 1e6) { char f[80]; snprintf(f, sizeof f, "%sThe game takes $%.0f for the recovery.", t.empty() ? "" : " ", fee); t += f; }
+    snprintf(out, n, "%s", t.c_str());
+}
 }  // namespace kbr
+
+bool kit::bring::SavedOnSite() { return kbr::SendOne && kbr::Spawned; }
+void kit::bring::SavedAsk(std::uintptr_t site, const Saved& what, char* out, std::size_t n) {
+    out[0] = 0;
+    if (!kbr::g_ok || !site) return;
+    __try { kbr::SavedAskBody(site, what, out, n); } __except (EXCEPTION_EXECUTE_HANDLER) { out[0] = 0; }
+}
+bool kit::bring::SavedList(std::uintptr_t site, std::vector<Saved>& out) {
+    if (!kbr::g_ok || !site) { out.clear(); return false; }
+    __try { return kbr::SavedListBody(site, out); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool kit::bring::SavedRemove(std::uintptr_t site, const Saved& what, char* out, std::size_t n) {
+    static bool failed = false;                           // a fault in the middle: nothing more is touched
+    snprintf(out, n, "off after a fault: restart the game first");
+    if (!kbr::g_ok || !site || failed) return false;
+    __try { return kbr::SavedRemoveBody(site, what, out, n); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {
+        failed = true;
+        kbr::Log("kit: deleting from the save failed (code %08lX): off until the next start", GetExceptionCode());
+        snprintf(out, n, "that went wrong. Leave without saving and restart the game");
+        return false;
+    }
+}
 
 bool kit::bring::SendBack(std::uintptr_t site, const char* row, char* out, std::size_t n) {
     snprintf(out, n, "send back is not available in this game build");
@@ -1147,6 +1374,21 @@ bool InitWith(uint8_t* ib, uint8_t* flag, kit::bring::LogFn log, const Build& b)
         if (SetFind && FindMine && Is(s3->ownSite, s3->hOwnSite) &&
             Is(s3->insert,"4157415641554154555756534883ec28488b7110"))
             InsertLocal = reinterpret_cast<InsertRow>(ib+s3->insert);
+    RowOfGame = nullptr; Coupled = nullptr; Fee = nullptr; SendOne = nullptr; Spawned = nullptr; DropRecord = nullptr; CopyRecord = nullptr;
+    if (kSaveSide.b == &b) {
+        const SaveSide& v = kSaveSide;
+        if (Is(v.sendOne, "5756534883ec404989ca4189d34c89c3") && Is(v.spawned, "488b81406201004881c138620100") &&
+            Is(b.rowof, "5756534883ec204c8b81685701004989c94989d34c39c2") && Is(v.coupled, "415641554154555756534883c4804889cb4989d4") &&
+            Is(v.fee, "56534883ec3844884424604889cb4889d6483b9168570100")) {
+            SendOne = (SendOneFn)(ib + v.sendOne); Spawned = (SpawnedFn)(ib + v.spawned);
+            RowOfGame = (RowOfFn)(ib + b.rowof); Coupled = (CoupledFn)(ib + v.coupled); Fee = (FeeFn)(ib + v.fee);
+        } else Log("kit: the game's send-back of one machine is not what was expected");
+        // the record's destructor and copy, the load's append and the save's loop over the list
+        if (Is(v.drop, "4154555756534883ec204c8ba1d80300004889cb4d85e474") && Is(v.copy, "4157415641554154555756534881ec88000000c5f8117424") &&
+            Is(v.append, "4157415641554154555756534881ec38080000c5f811b424") && Is(v.write, "4c8ba5082c00004869bd102c0000e8030000")) {
+            DropRecord = (RecordFn)(ib + v.drop); CopyRecord = (CopyFn)(ib + v.copy);
+        } else Log("kit: the machines the save keeps for missing mods are not what was expected: they are not listed");
+    }
     Room = Is(b.room, b.hRoom) ? (RoomFn)(ib + b.room) : nullptr;
     // the routines must be what this was written against
     bool ok = Is(b.foot, b.hFoot) && Is(b.ring, b.hRing) && Is(b.put, b.hPut) && Is(b.spawn, b.hSpawn) &&

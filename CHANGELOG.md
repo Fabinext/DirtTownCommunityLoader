@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.11
+
+- F10 has a new tab **In this save**. It lists your spawned machines on the site, the mod machines in your depot, and what the save still keeps from mods that are missing or turned off. Each entry has a Delete button that asks first and names what goes with it. Deleting is final once the game saves. In a session only the host can use it. The machines a site starts with are not listed, because the game puts them back.
+- What is in your depot belongs to your profile, not to one save. If another map still has a deleted mod machine, loading that map can put its name back.
+- Machines on the site and machines kept for a missing mod are listed on public `8bc760ee0dcf`. On older builds the tab shows the rest, and Remove in the other tabs works as before.
+- The list behind **Loader mods** is easier to read: every mod has its own card with a coloured edge (green: loaded, blue: a machine the game loads itself, red: not loaded, grey: turned off). Mods that did not load come first.
+- Machines handed over to the game are now marked `GAME MOD` instead of `MODS PAGE`, and the card says where to turn them on or off.
+
 ## 4.0.10
 
 - New button **Loader mods** at the bottom of the main menu. It opens a list of every mod in the `mods` folder with its version and what became of it: loaded, handled by the game's MODS page, not loaded (with the reason) or turned off. A red dot on the button means that a mod did not load.

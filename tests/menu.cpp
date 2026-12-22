@@ -19,6 +19,15 @@ static const mods::Info* Find(const std::vector<mods::Info>& l, const char* id) 
 static ImGuiContext* g_ctx;
 static int g_w = 1920, g_h = 1080;
 static bool g_menu = true;                                // false: in a site, the menu is not drawn
+static bool g_f10 = false;                                // the spawner's sheet is out
+static std::vector<kit::bring::Saved> g_fake; static std::string g_deleted; static bool g_fakeOk = true;
+static bool FakeList(std::uintptr_t, std::vector<kit::bring::Saved>& o) { o = g_fake; return g_fakeOk; }
+static void FakeAsk(std::uintptr_t, const kit::bring::Saved&, char* o, size_t n) { snprintf(o, n, "With Example Bucket on it. The game takes $100 for the recovery."); }
+static bool FakeRemove(std::uintptr_t, const kit::bring::Saved& s, char* w, size_t n) {
+    g_deleted += s.display + ";"; snprintf(w, n, "deleted from this save");
+    g_fake.erase(std::find_if(g_fake.begin(), g_fake.end(), [&](auto& q) { return q.display == s.display; }));
+    return true;
+}
 static void Textures() {                                  // what a renderer would do with the font's texture
     for (ImTextureData* t : ImGui::GetPlatformIO().Textures) {
         if (t->Status == ImTextureStatus_WantCreate || t->Status == ImTextureStatus_WantUpdates) { t->SetTexID((ImTextureID)(intptr_t)(t->UniqueID + 1)); t->SetStatus(ImTextureStatus_OK); }
@@ -33,6 +42,12 @@ static void Step(float em, float mx, float my, bool down) {
     ImGui::SetNextWindowPos(ImVec2(0, 0)); ImGui::SetNextWindowSize(io.DisplaySize);   // the game's own full-screen window
     ImGui::Begin("start screen", nullptr, (ImGuiWindowFlags)0x20bb); ImGui::End();
     if (g_menu) kit::spawner::MenuFrame(em);
+    if (g_f10) {
+        kit::spawner::g_k = em / 18.3f;
+        const ImGuiStyle keep = ImGui::GetStyle(); kit::spawner::Style(ImGui::GetStyle(), kit::spawner::g_k);
+        kit::spawner::Sheet(1);
+        ImGui::GetStyle() = keep;
+    }
     ImGui::Render();
     Textures();
 }
@@ -113,7 +128,7 @@ static int Run(const fs::path& root, const char* picture) {
     Put(m / "child/mod.toml", "requires = [\"parked\", \"late\", \"selfish\"]\n");
     Put(m / "page/mod.toml", "name = \"Machine\"\nformat = 2\n");
     Put(m / fs::path(u8"gr\u00f6\u00dfe/mod.toml"), "name = \"Gr\xC3\xB6\xC3\x9F" "e\"\n");
-    mods::Prepare(root, "4.0.10", TestLog);
+    mods::Prepare(root, "4.0.11", TestLog);
     auto l = mods::List();
     using S = mods::State;
     CHECK(l.size() == 18 && !Find(l, "notes") && !Find(l, "wrap"));
@@ -123,7 +138,7 @@ static int Run(const fs::path& root, const char* picture) {
     CHECK(Find(l, "needy")->state == S::NotLoaded && Find(l, "needy")->note.find("absent") != std::string::npos);
     CHECK(Find(l, "broken")->state == S::NotLoaded && Find(l, "bad.zip")->state == S::NotLoaded);
     CHECK(Find(l, "switched")->state == S::Off && Find(l, "parked")->state == S::Off && Find(l, "backup.zip") == nullptr && Find(l, "backup")->state == S::Off);
-    CHECK(l.front().state == S::Loaded && l.back().state == S::Off);
+    CHECK(l.front().state == S::NotLoaded && l.back().state == S::Off);
     CHECK(g_text.find("mods: 4 loaded, 0 with the game's own mods, 10 not loaded, 4 turned off\n") != std::string::npos);
     CHECK(Find(l, "OldMod")->state == S::NotLoaded && Find(l, "OldMod")->note == "Unzipped too deep: move the folder OldMod/OldMod up into mods");
     CHECK(Find(l, "wrap/good")->state == S::NotLoaded && Find(l, "wrap/good")->note.rfind("Second copy", 0) == 0);
@@ -134,7 +149,7 @@ static int Run(const fs::path& root, const char* picture) {
     CHECK(Find(l, "gr\xC3\xB6\xC3\x9F" "e")->state == S::Loaded && Find(l, "gr\xC3\xB6\xC3\x9F" "e")->name == "Gr\xC3\xB6\xC3\x9F" "e");
     mods::NotLoaded(m / "dll", "x.dll did not load (Windows error 193)");
     l = mods::List();
-    CHECK(Find(l, "dll")->state == S::NotLoaded && !l[3].note.empty());
+    CHECK(Find(l, "dll")->state == S::NotLoaded && !l[10].note.empty() && l[11].state == S::Loaded);
     // ---- the button and the sheet
     g_ctx = ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -184,6 +199,51 @@ static int Run(const fs::path& root, const char* picture) {
     g_menu = false; Step(em, 5, 5, false); Step(em, 5, 5, false); g_menu = true;
     Step(em, 5, 5, false); Step(em, 5, 5, false);
     CHECK(!kit::spawner::g_modsOpen && !Win("##dtmods") && Win("##dtmodsbutton"));
+    // ---- F10, "In this save": Delete asks first, Keep keeps, Yes deletes just that one
+    {
+        using V = kit::bring::Saved;
+        auto put = [](V::Group g, const char* row, const char* name, const char* show, const char* mod, int parts, double away, bool kept = false) {
+            V v; v.group = g; v.row = row; v.name = name; v.display = show; v.mod = mod; v.parts = parts; v.away = away; v.kept = kept; v.at = g_fake.size(); g_fake.push_back(v); };
+        put(V::OnSite, "my_crane", "my_crane", "Example Crane", "", 0, 12);
+        put(V::OnSite, "my_crane", "my_crane_2", "Example Crane with a name that is far too long for the card", "", 0, 340);
+        put(V::Depot, "my_dozer", "", "Example Dozer", "", 0, -1);
+        put(V::Missing, "old_truck", "old_truck", "Old Hauler", "Example Haulers", 1, -1, true);
+        put(V::Missing, "zz_old", "", "zz_old", "", 0, -1);
+        kit::spawner::g_savedList = FakeList; kit::spawner::g_savedRemove = FakeRemove; kit::spawner::g_savedAsk = FakeAsk;
+        g_menu = false; g_f10 = true; g_w = 1920; g_h = 1080;
+        const float e = 18.3f, k = 1;
+        kit::spawner::g_tab = 0;
+        Step(e, 5, 5, false); Step(e, 5, 5, false);
+        ImGuiWindow* f = Win("##dtspawner");
+        CHECK(f);
+        Click(e, ImVec2(f->Pos.x + f->Size.x - 60 * k, f->Pos.y + 118 * k));       // the fourth tab
+        CHECK(kit::spawner::g_tab == 3 && kit::spawner::g_saved.size() == 5);
+        ImGuiWindow* c = nullptr;
+        for (ImGuiWindow* w : g_ctx->Windows) if (w->WasActive && strstr(w->Name, "##saved")) c = w;
+        CHECK(c && c->Pos.y + c->Size.y <= f->Pos.y + f->Size.y);
+        const ImVec2 first(c->Pos.x + c->WorkRect.GetWidth() - 40 * k, c->Pos.y + 22 * k + 17 * k);
+        Click(e, first);
+        CHECK(kit::spawner::g_asking && kit::spawner::g_ask.name == "my_crane" && g_deleted.empty());
+        if (picture) CHECK(Picture((std::string(picture) + ".save.bmp").c_str()));
+        Click(e, first);                                                           // Keep is where Delete was
+        CHECK(!kit::spawner::g_asking && g_deleted.empty() && g_fake.size() == 5);
+        Click(e, first);
+        Click(e, ImVec2(first.x - 90 * k, first.y));                               // Yes, delete
+        CHECK(g_deleted == "Example Crane;" && !kit::spawner::g_asking && g_fake.size() == 4);
+        CHECK(strstr(kit::spawner::g_note, "Example Crane: deleted"));
+        Click(e, first);                                                           // the next card asks, then the sheet is put away
+        CHECK(kit::spawner::g_asking);
+        g_f10 = false; Step(e, 5, 5, false); Step(e, 5, 5, false); g_f10 = true; Step(e, 5, 5, false);
+        CHECK(!kit::spawner::g_asking && g_deleted == "Example Crane;");
+        g_fakeOk = false; g_fake.clear(); kit::spawner::g_savedAt = 0; Step(e, 5, 5, false);
+        g_fakeOk = true; kit::spawner::g_savedAt = 0; Step(e, 5, 5, false);
+        for (auto [w, h] : { std::pair(1280, 720), std::pair(3840, 2160) }) { g_w = w; g_h = h; Step(18.3f * h / 1080, 5, 5, false); }
+        CHECK(g_ctx->CurrentWindowStack.Size == 0 && g_ctx->ColorStack.Size == 0 && g_ctx->FontStack.Size == 0);
+        g_f10 = false; g_menu = true; g_w = 3440; g_h = 1440;
+        Step(em, 5, 5, false); Step(em, 5, 5, false);
+        b = Win("##dtmodsbutton");
+        CHECK(b);
+    }
     // a fault in the middle of the sheet: the game's frame goes on as if nothing had been drawn
     Click(em, Mid(b));
     ImFont* mono = kit::spawner::fMono;
